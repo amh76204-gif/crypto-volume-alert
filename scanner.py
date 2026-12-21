@@ -265,6 +265,10 @@ def scan_macro(state):
 
     state["macro_last_run"] = now
 
+   
+    changed_assets = []
+    source_times = []
+
     for asset_id, title in assets:
         try:
             data = get_json(RATE_BASE + asset_id + ".json")
@@ -275,6 +279,10 @@ def scan_macro(state):
             updated = item.get("updated_utc", "نامشخص")
             stale = item.get("stale", False)
 
+            if stale:
+                print(f"Skipping stale data: {asset_id}")
+                continue
+
             old_price = state.get("macro_" + asset_id)
 
             if old_price is None:
@@ -283,41 +291,44 @@ def scan_macro(state):
                 continue
 
             old_price = float(old_price)
-            if old_price:
-                change = (price - old_price) / old_price * 100
-            else:
-                change = 0
 
-            if stale:
-                signal = "⚪ داده قدیمی؛ سیگنال صادر نشد"
-            elif change > 0:
+            if price == old_price:
+                continue
+
+            change = (price - old_price) / old_price * 100
+
+            if change > 0:
                 signal = "🟢 خرید"
             elif change < 0:
                 signal = "🔴 فروش"
             else:
                 signal = "🟡 صبر"
 
-            message = (
-                f"🌍 وضعیت بازار: {title}\n\n"
-                f"⚠️ مسئولیت خرید و فروش بر عهده معامله‌گر است.\n\n"
+            changed_assets.append(
+                f"{title}\n"
                 f"قیمت فعلی: {price:,.0f} {unit}\n"
                 f"تغییر از بررسی قبلی: {change:+.3f}%\n"
-                f"حجم معاملات: نامشخص\n\n"
-                f"📌 سیگنال روند قیمت: {signal}\n\n"
-                f"زمان ثبت منبع: {updated}\n"
-                f"📅 زمان ایران: {iran_time()}\n\n"
-                f"منبع قیمت: نرخ‌آرا\n"
-                f"https://nerkhara.com/"
+                f"حجم معاملات: نامشخص\n"
+                f"📌 سیگنال روند قیمت: {signal}"
             )
 
-            if not stale:
-                send(message)
-
+            source_times.append(updated)
             state["macro_" + asset_id] = price
-            time.sleep(0.5)
 
         except Exception as e:
             print(f"Macro {asset_id} failed: {e}")
+
+    if changed_assets:
+        message = (
+            "🌍 وضعیت بازار:\n\n"
+            + "\n\n".join(changed_assets)
+            + "\n\nزمان ثبت منبع: "
+            + " | ".join(source_times)
+            + f"\n📅 زمان ایران: {iran_time()}"
+            + "\n\n⚠️ مسئولیت خرید و فروش بر عهده معامله‌گر است."
+        )
+        send(message)
+
 
 
 def main():
