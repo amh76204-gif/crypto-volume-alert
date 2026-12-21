@@ -8,13 +8,14 @@ import urllib.parse
 TOKEN = os.environ["TELEGRAM_TOKEN"]
 CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
 
-BASE = "https://apiv2.nobitex.ir"
+BASE = "https://api.bybit.com"
 STATE_FILE = "state.json"
-HEADERS = {"User-Agent": "TraderBot/CryptoVolumeAlert-1.0"}
 
 def get_json(url):
-    req = urllib.request.Request(url, headers=HEADERS)
-    with urllib.request.urlopen(req, timeout=25) as r:
+    req = urllib.request.Request(
+        url, headers={"User-Agent": "Mozilla/5.0"}
+    )
+    with urllib.request.urlopen(req, timeout=20) as r:
         return json.loads(r.read())
 
 def send(message):
@@ -24,106 +25,90 @@ def send(message):
         "text": message
     }).encode()
     req = urllib.request.Request(url, data=data)
-    with urllib.request.urlopen(req, timeout=20) as r:
-        result = json.loads(r.read())
-    if not result.get("ok"):
-        raise RuntimeError("Telegram send failed")
+    urllib.request.urlopen(req, timeout=20).read()
 
 try:
     with open(STATE_FILE) as f:
         sent = json.load(f)
-except (OSError, ValueError):
+except:
     sent = {}
 
 try:
-    stats = get_json(BASE + "/market/stats")
-    markets = stats.get("stats", stats)
+    data = get_json(BASE + "/v5/market/tickers?category=spot")
+    tickers = [
+        x for x in data["result"]["list"]
+        if x["symbol"].endswith("USDT")
+    ]
+    tickers.sort(
+        key=lambda x: float(x["turnover24h"]),
+        reverse=True
+    )
 
-    if not isinstance(markets, dict):
-        raise RuntimeError("Unexpected market stats response")
-
-    checked = 0
-    alerts = 0
-
-    for symbol, info in markets.items():
-        if not isinstance(info, dict):
-            continue
-
-        if not (symbol.endswith("IRT") or symbol.endswith("USDT")):
-            continue
+    for coin in tickers[:40]:
+        symbol = coin["symbol"]
 
         try:
-            params = urllib.parse.urlencode({
+            url = BASE + "/v5/market/kline?" + urllib.parse.urlencode({
+                "category": "spot",
                 "symbol": symbol,
-                "resolution": "5",
-                "to": str(int(time.time())),
-                "countback": "22"
+                "interval": "5",
+                "limit": "22"
             })
-            url = BASE + "/market/udf/history?" + params
-            candles = get_json(url)
 
-            if candles.get("s") != "ok":
-                continue
+            candles = get_json(url)["result"]["list"]
+            current = candles[1]
+            previous = candles[2:22]
 
-            volumes = candles.get("v", [])
-            times = candles.get("t", [])
-            closes = candles.get("c", [])
+            volume = float(current[6])
+            average = sum(float(c[6]) for c in previous) / len(previous)
 
-            if len(volumes) < 21 or len(times) < 21:
-                continue
-
-            # Latest candle may still be forming.
-            # Compare the last completed candle with 20 prior candles.
-            volume = float(volumes[-2])
-            previous = [float(x) for x in volumes[-22:-2]]
-
-            if len(previous) != 20:
-                continue
-
-            average = sum(previous) / 20
             if average <= 0:
                 continue
 
             ratio = volume / average
-            candle_id = str(times[-2])
-            checked += 1
+            candle_id = str(current[0])
 
-            if ratio < 4 or sent.get(symbol) == candle_id:
-                continue
+            open_price = float(current[1])
+            close_price = float(current[4])
+            change = (close_price / open_price - 1) * 100
 
-            price_change = 0.0
-            if len(closes) >= 2 and len(closes) >= 3:
-                old_price = float(closes[-3])
-                new_price = float(closes[-2])
-                if old_price:
-                    price_change = (new_price / old_price - 1) * 100
+            # هشدار اول: حجم مشکوک
+            key = symbol + "_volume"
+            if ratio >= 4 and volume >= 50000:
+                if sent.get(key) != candle_id:
+                    send(
+                        "⚠️ هشدار حجم مشکوک\n\n"
+                        f"ارز: {symbol}\n"
+                        f"حجم ۵ دقیقه: ${volume:,.0f}\n"
+                        f"میانگین حجم: ${average:,.0f}\n"
+                        f"افزایش حجم: {ratio:.1f} برابر\n"
+                        f"تغییر قیمت: {change:+.2f}%\n"
+                        "صرافی: Bybit"
+                    )
+                    sent[key] = candle_id
+                    time.sleep(1)
 
-            message = (
-                "⚠️ حجم معاملات غیرعادی نوبیتکس\n\n"
-                f"بازار: {symbol}\n"
-                f"حجم کندل ۵ دقیقه: {volume:,.4g}\n"
-                f"میانگین ۲۰ کندل: {average:,.4g}\n"
-                f"افزایش حجم: {ratio:.1f} برابر\n"
-                f"تغییر قیمت: {price_change:+.2f}%\n"
-                "صرافی: Nobitex\n"
-                "زمان: UTC\n\n"
-                "این هشدار به‌تنهایی نشانه قطعی دستکاری بازار نیست."
-            )
-
-            send(message)
-            sent[symbol] = candle_id
-            alerts += 1
-            time.sleep(0.5)
+            # هشدار دوم: در حال پامپ
+            key = symbol + "_pump"
+            if change >= 2 and ratio >= 2 and volume >= 50000:
+                if sent.get(key) != candle_id:
+                    send(
+                        "🚀 هشدار ارز در حال پامپ\n\n"
+                        f"ارز: {symbol}\n"
+                        f"رشد قیمت: {change:+.2f}%\n"
+                        f"حجم ۵ دقیقه: ${volume:,.0f}\n"
+                        f"میانگین حجم: ${average:,.0f}\n"
+                        f"افزایش حجم: {ratio:.1f} برابر\n"
+                        "صرافی: Bybit"
+                    )
+                    sent[key] = candle_id
+                    time.sleep(1)
 
         except Exception as e:
-            print("Market error:", symbol, str(e))
-
-    print("Markets checked:", checked)
-    print("Alerts sent:", alerts)
+            print(symbol, e)
 
 except Exception as e:
-    print("Scanner error:", str(e))
-    raise
+    print("Scanner error:", e)
 
 with open(STATE_FILE, "w") as f:
     json.dump(sent, f)
