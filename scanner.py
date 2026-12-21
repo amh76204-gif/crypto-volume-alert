@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 TOKEN = os.environ["TELEGRAM_TOKEN"]
 CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
 
-BASE = "https://api.bybit.com"
+BASE = "https://api.bytick.com"
 RATE_BASE = "https://nerkhara.com/api/v1/latest/"
 STATE_FILE = "state.json"
 IRAN = ZoneInfo("Asia/Tehran")
@@ -25,6 +25,7 @@ def get_json(url):
         url,
         headers={"User-Agent": "Mozilla/5.0"}
     )
+
     with urllib.request.urlopen(req, timeout=25) as response:
         data = json.loads(response.read())
 
@@ -71,9 +72,9 @@ def iran_time():
     return now().strftime("%Y/%m/%d - %H:%M:%S")
 
 
-# -------------------------
+# =================================
 # بخش اول: ارزهای دیجیتال
-# -------------------------
+# =================================
 
 def scan_crypto(state):
     print("Starting crypto scan")
@@ -91,6 +92,8 @@ def scan_crypto(state):
         key=lambda item: float(item.get("turnover24h", 0)),
         reverse=True
     )
+
+    print("USDT pairs found:", len(tickers))
 
     for coin in tickers[:40]:
         symbol = coin["symbol"]
@@ -140,11 +143,11 @@ def scan_crypto(state):
 
             candle_id = str(current[0])
 
-            # جلوگیری از ارسال تکراری برای یک کندل
+            # جلوگیری از هشدار تکراری
             if state["crypto_sent"].get(symbol) == candle_id:
                 continue
 
-            # محاسبه ارزش خرید و فروش ۶۰ معامله اخیر
+            # سهم ارزش خرید و فروش ۶۰ معامله اخیر
             buy_value = 0.0
             sell_value = 0.0
 
@@ -214,7 +217,7 @@ def scan_crypto(state):
 
             message = (
                 f"🚨 هشدار بازار: {symbol}\n\n"
-                "⚠️ مسئولیت خرید و فروش بر عهده شخص معامله‌گر است.\n\n"
+                "⚠️ مسئولیت خرید و فروش بر عهده معامله‌گر است.\n\n"
                 f"حجم مشکوک: {suspicious_text}\n"
                 f"نوسان ۳٪ یا بیشتر: {volatility_text}\n\n"
                 f"حجم ۵ دقیقه: ${volume:,.0f}\n"
@@ -234,15 +237,16 @@ def scan_crypto(state):
             state["crypto_sent"][symbol] = candle_id
             save_state(state)
 
+            print("Alert sent:", symbol)
             time.sleep(1)
 
         except Exception as error:
             print("Crypto error:", symbol, error)
 
 
-# -------------------------
+# =================================
 # بخش دوم: دلار، طلا و نفت
-# -------------------------
+# =================================
 
 def scan_macro(state):
     print("Starting dollar, gold and oil scan")
@@ -272,13 +276,14 @@ def scan_macro(state):
 
             previous = state["macro_last"].get(asset_id)
 
-            # بار اول فقط قیمت ذخیره می‌شود
+            # بار اول فقط قیمت پایه ذخیره می‌شود
             if previous is None:
                 state["macro_last"][asset_id] = {
                     "price": price,
                     "time": time.time()
                 }
                 save_state(state)
+                print(asset_id, "Base price saved")
                 continue
 
             old_price = float(previous["price"])
@@ -302,14 +307,15 @@ def scan_macro(state):
 
             message = (
                 f"🌍 وضعیت بازار: {name}\n\n"
-                "⚠️ مسئولیت خرید و فروش بر عهده شخص معامله‌گر است.\n\n"
+                "⚠️ مسئولیت خرید و فروش بر عهده معامله‌گر است.\n\n"
                 f"قیمت فعلی: {price_text}\n"
                 f"تغییر از بررسی قبلی: {change:+.3f}%\n"
                 "حجم معاملات: نامشخص\n\n"
                 f"📌 سیگنال روند قیمت: {signal}\n\n"
                 f"زمان ثبت منبع: {updated} UTC\n"
                 f"📅 زمان ایران: {iran_time()}\n\n"
-                "منبع قیمت: نرخ‌آرا"
+                "منبع قیمت: نرخ‌آرا\n"
+                "https://nerkhara.com/"
             )
 
             send(message)
@@ -320,15 +326,17 @@ def scan_macro(state):
             }
 
             save_state(state)
+
+            print("Macro alert sent:", asset_id)
             time.sleep(1)
 
         except Exception as error:
             print("Macro error:", asset_id, error)
 
 
-# -------------------------
+# =================================
 # اجرای برنامه
-# -------------------------
+# =================================
 
 state = load_state()
 
@@ -338,7 +346,7 @@ except Exception as error:
     print("Crypto scan failed:", error)
 
 
-# اجرای دلار، طلا و نفت هر ۱۵ دقیقه
+# بررسی دلار، طلا و نفت هر ۱۵ دقیقه
 
 last_run = float(state.get("macro_last_run", 0))
 
