@@ -103,8 +103,8 @@ def scan_crypto(state):
     print(f"Checking {len(candidates)} Nobitex markets")
 
     for _, pair, item in candidates:
-        symbol = pair.replace("-", "").upper()
-        coin = pair.split("-")[0].upper()
+    coin = pair.split("-")[0].upper()
+    symbol = coin + "IRT"
 
         try:
             now = int(time.time())
