@@ -127,3 +127,5 @@ except Exception as e:
 
 with open(STATE_FILE, "w") as f:
     json.dump(sent, f)
+    send("✅ پیام آزمایشی ربات کریپتو")
+print("Test message sent")
