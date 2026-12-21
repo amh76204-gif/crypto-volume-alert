@@ -4,7 +4,7 @@ import json
 import time
 import urllib.request
 import urllib.parse
-from datetime import datetime, timezone
+from datetime import datetime
 from zoneinfo import ZoneInfo
 
 TOKEN = os.environ["TELEGRAM_TOKEN"]
@@ -15,50 +15,61 @@ RATE_BASE = "https://nerkhara.com/api/v1/latest/"
 STATE_FILE = "state.json"
 IRAN = ZoneInfo("Asia/Tehran")
 
+
 def now():
     return datetime.now(IRAN)
 
+
 def get_json(url):
     req = urllib.request.Request(
-        url, headers={"User-Agent": "Mozilla/5.0"}
+        url,
+        headers={"User-Agent": "Mozilla/5.0"}
     )
-    with urllib.request.urlopen(req, timeout=25) as r:
-        return json.loads(r.read())
+    with urllib.request.urlopen(req, timeout=25) as response:
+        data = json.loads(response.read())
+
+    if "retCode" in data and data["retCode"] != 0:
+        raise Exception(data.get("retMsg", "API error"))
+
+    return data
+
 
 def send(message):
     url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
+
     data = urllib.parse.urlencode({
         "chat_id": CHAT_ID,
         "text": message
     }).encode()
+
     req = urllib.request.Request(url, data=data)
-    with urllib.request.urlopen(req, timeout=25) as r:
-        r.read()
+
+    with urllib.request.urlopen(req, timeout=25) as response:
+        response.read()
+
 
 def load_state():
     try:
         with open(STATE_FILE) as f:
-            s = json.load(f)
-        if "crypto_sent" not in s:
-            s = {
-                "crypto_sent": {},
-                "macro_last": {},
-                "macro_last_run": 0
-            }
-        return s
-    except:
-        return {
-            "crypto_sent": {},
-            "macro_last": {},
-            "macro_last_run": 0
-        }
+            state = json.load(f)
+    except Exception:
+        state = {}
 
-def save_state(s):
+    state.setdefault("crypto_sent", {})
+    state.setdefault("macro_last", {})
+    state.setdefault("macro_last_run", 0)
+
+    return state
+
+
+def save_state(state):
     with open(STATE_FILE, "w") as f:
-        json.dump(s, f)
+        json.dump(state, f)
+
 
 def iran_time():
     return now().strftime("%Y/%m/%d - %H:%M:%S")
+
 
 # -------------------------
 # بخش اول: ارزهای دیجیتال
@@ -72,12 +83,12 @@ def scan_crypto(state):
     )
 
     tickers = [
-        x for x in data["result"]["list"]
-        if x["symbol"].endswith("USDT")
+        item for item in data["result"]["list"]
+        if item["symbol"].endswith("USDT")
     ]
 
     tickers.sort(
-        key=lambda x: float(x.get("turnover24h", 0)),
+        key=lambda item: float(item.get("turnover24h", 0)),
         reverse=True
     )
 
@@ -85,26 +96,27 @@ def scan_crypto(state):
         symbol = coin["symbol"]
 
         try:
-            url = BASE + "/v5/market/kline?" + urllib.parse.urlencode({
+            kline_url = BASE + "/v5/market/kline?" + urllib.parse.urlencode({
                 "category": "spot",
                 "symbol": symbol,
                 "interval": "5",
                 "limit": "22"
             })
 
-            candles = get_json(url)["result"]["list"]
+            candles = get_json(kline_url)["result"]["list"]
 
             if len(candles) < 22:
                 continue
 
-            # آخرین کندل کامل
+            # آخرین کندل کامل پنج دقیقه‌ای
             current = candles[1]
             previous = candles[2:22]
 
             volume = float(current[6])
+
             average = sum(
-                float(c[6]) for c in previous
-            ) / len(previous)
+                float(candle[6]) for candle in previous
+            ) / 20
 
             if average <= 0:
                 continue
@@ -114,26 +126,25 @@ def scan_crypto(state):
             open_price = float(current[1])
             close_price = float(current[4])
 
-            change = (
-                (close_price / open_price) - 1
-            ) * 100
+            if open_price <= 0:
+                continue
 
-            suspicious = (
-                ratio >= 4 and volume >= 50000
-            )
+            change = (close_price / open_price - 1) * 100
 
+            # دو شرط مستقل هشدار
+            suspicious = ratio >= 4 and volume >= 50000
             volatility = abs(change) >= 3
 
             if not suspicious and not volatility:
                 continue
 
             candle_id = str(current[0])
-            state_key = symbol + "_" + candle_id
 
+            # جلوگیری از ارسال تکراری برای یک کندل
             if state["crypto_sent"].get(symbol) == candle_id:
                 continue
 
-            # محاسبه سهم خرید و فروش از معاملات اخیر
+            # محاسبه ارزش خرید و فروش ۶۰ معامله اخیر
             buy_value = 0.0
             sell_value = 0.0
 
@@ -162,6 +173,7 @@ def scan_crypto(state):
                 if total > 0:
                     buy_pct = buy_value / total * 100
                     sell_pct = sell_value / total * 100
+
                     buyer = f"{buy_pct:.1f}%"
                     seller = f"{sell_pct:.1f}%"
                 else:
@@ -170,8 +182,9 @@ def scan_crypto(state):
                     buyer = "نامشخص"
                     seller = "نامشخص"
 
-            except Exception as e:
-                print("Trade error:", symbol, e)
+            except Exception as error:
+                print("Trade error:", symbol, error)
+
                 buy_pct = 0
                 sell_pct = 0
                 buyer = "نامشخص"
@@ -185,8 +198,13 @@ def scan_crypto(state):
             else:
                 signal = "🟡 صبر"
 
-            suspicious_text = "🟢 بله" if suspicious else "🔴 خیر"
-            volatility_text = "🟢 بله" if volatility else "🔴 خیر"
+            suspicious_text = (
+                "🟢 بله" if suspicious else "🔴 خیر"
+            )
+
+            volatility_text = (
+                "🟢 بله" if volatility else "🔴 خیر"
+            )
 
             direction = (
                 "صعودی" if change > 0
@@ -206,18 +224,21 @@ def scan_crypto(state):
                 f"🟢 خریداران: {buyer}\n"
                 f"🔴 فروشندگان: {seller}\n\n"
                 f"📌 سیگنال: {signal}\n"
-                "درصد خرید و فروش بر اساس ۶۰ معامله اخیر است.\n"
+                "درصد خرید و فروش بر اساس ارزش ۶۰ معامله اخیر است.\n"
                 "صرافی: Bybit\n"
                 f"📅 {iran_time()}"
             )
 
             send(message)
+
             state["crypto_sent"][symbol] = candle_id
             save_state(state)
+
             time.sleep(1)
 
-        except Exception as e:
-            print("Crypto error:", symbol, e)
+        except Exception as error:
+            print("Crypto error:", symbol, error)
+
 
 # -------------------------
 # بخش دوم: دلار، طلا و نفت
@@ -239,6 +260,7 @@ def scan_macro(state):
             )
 
             item = data["item"]
+
             price = float(item["price"])
             unit = item.get("unit", "")
             updated = item.get("updated_utc", "نامشخص")
@@ -250,7 +272,7 @@ def scan_macro(state):
 
             previous = state["macro_last"].get(asset_id)
 
-            # اولین بار فقط قیمت را ذخیره می‌کنیم
+            # بار اول فقط قیمت ذخیره می‌شود
             if previous is None:
                 state["macro_last"][asset_id] = {
                     "price": price,
@@ -296,11 +318,13 @@ def scan_macro(state):
                 "price": price,
                 "time": time.time()
             }
+
             save_state(state)
             time.sleep(1)
 
-        except Exception as e:
-            print("Macro error:", asset_id, e)
+        except Exception as error:
+            print("Macro error:", asset_id, error)
+
 
 # -------------------------
 # اجرای برنامه
@@ -310,10 +334,12 @@ state = load_state()
 
 try:
     scan_crypto(state)
-except Exception as e:
-    print("Crypto scan failed:", e)
+except Exception as error:
+    print("Crypto scan failed:", error)
 
-# اجرای بخش دلار، طلا و نفت هر ۱۵ دقیقه
+
+# اجرای دلار، طلا و نفت هر ۱۵ دقیقه
+
 last_run = float(state.get("macro_last_run", 0))
 
 if time.time() - last_run >= 900:
@@ -322,8 +348,10 @@ if time.time() - last_run >= 900:
 
     try:
         scan_macro(state)
-    except Exception as e:
-        print("Macro scan failed:", e)
+    except Exception as error:
+        print("Macro scan failed:", error)
+
 
 save_state(state)
+
 print("Scanner finished")
