@@ -137,7 +137,7 @@ def scan_crypto(state):
 
             # UDF candles are chronological.
             # Exclude the newest possibly incomplete candle.
-            completed = list(range(len(times) - 2))
+            completed = list(range(len(times) - 1))
             if len(completed) < 21:
                 continue
 
