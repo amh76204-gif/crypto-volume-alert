@@ -23,6 +23,7 @@ IRAN = ZoneInfo("Asia/Tehran")
 
 
 def get_json(url):
+        print(f"Requesting: {url}")
     req = urllib.request.Request(
         url,
         headers={"User-Agent": "Mozilla/5.0"}
@@ -339,4 +340,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
