@@ -259,7 +259,7 @@ def scan_macro(state):
     now = time.time()
     last_run = state.get("macro_last_run", 0)
 
-    if now - last_run < 900:
+    if now - last_run < 600:
         print("Macro scan skipped; 15 minutes not elapsed")
         return
 
@@ -271,7 +271,7 @@ def scan_macro(state):
             item = data["item"]
 
             price = float(item["price"])
-            unit = item.get("unit", "")
+            unit = "تومان" if item.get("unit") == "IRT" else item.get("unit", "")
             updated = item.get("updated_utc", "نامشخص")
             stale = item.get("stale", False)
 
