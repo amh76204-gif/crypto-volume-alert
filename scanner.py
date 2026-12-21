@@ -7,17 +7,19 @@ import urllib.parse
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-TOKEN = os.environ["TELEGRAM_TOKEN"]
-CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
-
-BASE = "https://api.bytick.com"
+NOBITEX = "https://apiv2.nobitex.ir"
 RATE_BASE = "https://nerkhara.com/api/v1/latest/"
 STATE_FILE = "state.json"
+
+VOLUME_USD_MIN = 50000
+VOLUME_MULTIPLIER = 4
+PRICE_CHANGE_LIMIT = 3
+TOP_MARKETS = 20
+
+TELEGRAM_TOKEN = os.environ["TELEGRAM_TOKEN"]
+TELEGRAM_CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
+
 IRAN = ZoneInfo("Asia/Tehran")
-
-
-def now():
-    return datetime.now(IRAN)
 
 
 def get_json(url):
@@ -25,228 +27,224 @@ def get_json(url):
         url,
         headers={"User-Agent": "Mozilla/5.0"}
     )
-
-    with urllib.request.urlopen(req, timeout=25) as response:
-        data = json.loads(response.read())
-
-    if "retCode" in data and data["retCode"] != 0:
-        raise Exception(data.get("retMsg", "API error"))
-
-    return data
+    with urllib.request.urlopen(req, timeout=20) as response:
+        return json.loads(response.read().decode("utf-8"))
 
 
 def send(message):
-    url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
-
-    data = urllib.parse.urlencode({
-        "chat_id": CHAT_ID,
+    url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
+    payload = urllib.parse.urlencode({
+        "chat_id": TELEGRAM_CHAT_ID,
         "text": message
     }).encode()
 
-    req = urllib.request.Request(url, data=data)
+    req = urllib.request.Request(url, data=payload)
+    with urllib.request.urlopen(req, timeout=20) as response:
+        result = json.loads(response.read().decode("utf-8"))
+        if not result.get("ok"):
+            raise RuntimeError("Telegram rejected message")
 
-    with urllib.request.urlopen(req, timeout=25) as response:
-        response.read()
+
+def iran_time():
+    return datetime.now(IRAN).strftime("%Y/%m/%d - %H:%M:%S")
 
 
 def load_state():
     try:
-        with open(STATE_FILE) as f:
-            state = json.load(f)
+        with open(STATE_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
     except Exception:
-        state = {}
-
-    state.setdefault("crypto_sent", {})
-    state.setdefault("macro_last", {})
-    state.setdefault("macro_last_run", 0)
-
-    return state
+        return {}
 
 
 def save_state(state):
-    with open(STATE_FILE, "w") as f:
-        json.dump(state, f)
+    with open(STATE_FILE, "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False, indent=2)
 
-
-def iran_time():
-    return now().strftime("%Y/%m/%d - %H:%M:%S")
-
-
-# =================================
-# بخش اول: ارزهای دیجیتال
-# =================================
 
 def scan_crypto(state):
-    print("Starting crypto scan")
+    print("Starting Nobitex crypto scan")
 
-    data = get_json(
-        BASE + "/v5/market/tickers?category=spot"
+    stats_data = get_json(
+        NOBITEX + "/market/stats?dstCurrency=rls"
     )
 
-    tickers = [
-        item for item in data["result"]["list"]
-        if item["symbol"].endswith("USDT")
-    ]
+    if stats_data.get("status") != "ok":
+        raise RuntimeError("Nobitex market stats unavailable")
 
-    tickers.sort(
-        key=lambda item: float(item.get("turnover24h", 0)),
-        reverse=True
-    )
+    markets = stats_data.get("stats", {})
 
-    print("USDT pairs found:", len(tickers))
+    usdt = markets.get("usdt-rls")
+    if not usdt:
+        raise RuntimeError("USDT/RLS price not found")
 
-    for coin in tickers[:40]:
-        symbol = coin["symbol"]
+    usdt_price = float(usdt["latest"])
+    if usdt_price <= 0:
+        raise RuntimeError("Invalid USDT price")
+
+    # 50,000 USD converted to Rials
+    min_turnover = VOLUME_USD_MIN * usdt_price
+
+    candidates = []
+    for pair, item in markets.items():
+        if not pair.endswith("-rls") or pair == "usdt-rls":
+            continue
+        try:
+            volume = float(item.get("volumeDst", 0))
+            price = float(item.get("latest", 0))
+            if volume > 0 and price > 0:
+                candidates.append((volume, pair, item))
+        except (TypeError, ValueError):
+            continue
+
+    candidates.sort(reverse=True, key=lambda x: x[0])
+    candidates = candidates[:TOP_MARKETS]
+
+    print(f"Checking {len(candidates)} Nobitex markets")
+
+    for _, pair, item in candidates:
+        symbol = pair.replace("-", "").upper()
+        coin = pair.split("-")[0].upper()
 
         try:
-            kline_url = BASE + "/v5/market/kline?" + urllib.parse.urlencode({
-                "category": "spot",
+            now = int(time.time())
+
+            # Request 22 five-minute candles.
+            query = urllib.parse.urlencode({
                 "symbol": symbol,
-                "interval": "5",
-                "limit": "22"
+                "resolution": "5",
+                "to": now,
+                "countback": 22
             })
 
-            candles = get_json(kline_url)["result"]["list"]
+            candles = get_json(
+                NOBITEX + "/market/udf/history?" + query
+            )
 
-            if len(candles) < 22:
+            if candles.get("s") != "ok":
+                print(f"No candle data for {symbol}")
                 continue
 
-            # آخرین کندل کامل پنج دقیقه‌ای
-            current = candles[1]
-            previous = candles[2:22]
+            times = candles.get("t", [])
+            opens = candles.get("o", [])
+            closes = candles.get("c", [])
+            volumes = candles.get("v", [])
 
-            volume = float(current[6])
-
-            average = sum(
-                float(candle[6]) for candle in previous
-            ) / 20
-
-            if average <= 0:
+            if min(len(times), len(opens), len(closes), len(volumes)) < 22:
+                print(f"Not enough candles for {symbol}")
                 continue
 
-            ratio = volume / average
-
-            open_price = float(current[1])
-            close_price = float(current[4])
-
-            if open_price <= 0:
+            # UDF candles are chronological.
+            # Exclude the newest possibly incomplete candle.
+            completed = list(range(len(times) - 2))
+            if len(completed) < 21:
                 continue
 
-            change = (close_price / open_price - 1) * 100
+            current_index = completed[-1]
+            previous_indices = completed[-21:-1]
 
-            # دو شرط مستقل هشدار
-            suspicious = ratio >= 4 and volume >= 50000
-            volatility = abs(change) >= 3
+            open_price = float(opens[current_index])
+            close_price = float(closes[current_index])
+            current_volume = float(volumes[current_index])
 
-            if not suspicious and not volatility:
+            if open_price <= 0 or close_price <= 0:
                 continue
 
-            candle_id = str(current[0])
+            current_turnover = current_volume * close_price
 
-            # جلوگیری از هشدار تکراری
-            if state["crypto_sent"].get(symbol) == candle_id:
-                continue
+            previous_turnovers = []
+            for i in previous_indices:
+                previous_turnovers.append(
+                    float(volumes[i]) * float(closes[i])
+                )
 
-            # سهم ارزش خرید و فروش ۶۰ معامله اخیر
+            average_turnover = (
+                sum(previous_turnovers) / len(previous_turnovers)
+            )
+
+            suspicious_volume = (
+                current_turnover >= min_turnover
+                and average_turnover > 0
+                and current_turnover >=
+                VOLUME_MULTIPLIER * average_turnover
+            )
+
+            change = (
+                (close_price - open_price) / open_price
+            ) * 100
+
+            big_move = abs(change) >= PRICE_CHANGE_LIMIT
+
+            # Recent trades: value-weighted buyer/seller share.
+            trade_data = get_json(
+                NOBITEX + f"/v2/trades/{symbol}"
+            )
+
+            trades = trade_data.get("trades", [])
+
             buy_value = 0.0
             sell_value = 0.0
 
-            try:
-                trade_url = BASE + "/v5/market/recent-trade?" + urllib.parse.urlencode({
-                    "category": "spot",
-                    "symbol": symbol,
-                    "limit": "60"
-                })
-
-                trades = get_json(trade_url)["result"]["list"]
-
-                for trade in trades:
+            for trade in trades[:60]:
+                try:
                     value = (
                         float(trade["price"]) *
-                        float(trade["size"])
+                        float(trade["volume"])
                     )
-
-                    if trade["side"] == "Buy":
+                    if trade.get("type") == "buy":
                         buy_value += value
-                    elif trade["side"] == "Sell":
+                    elif trade.get("type") == "sell":
                         sell_value += value
+                except (KeyError, TypeError, ValueError):
+                    continue
 
-                total = buy_value + sell_value
+            total_value = buy_value + sell_value
 
-                if total > 0:
-                    buy_pct = buy_value / total * 100
-                    sell_pct = sell_value / total * 100
+            if total_value > 0:
+                buyer_share = buy_value / total_value * 100
+                seller_share = sell_value / total_value * 100
+            else:
+                buyer_share = 0
+                seller_share = 0
 
-                    buyer = f"{buy_pct:.1f}%"
-                    seller = f"{sell_pct:.1f}%"
-                else:
-                    buy_pct = 0
-                    sell_pct = 0
-                    buyer = "نامشخص"
-                    seller = "نامشخص"
-
-            except Exception as error:
-                print("Trade error:", symbol, error)
-
-                buy_pct = 0
-                sell_pct = 0
-                buyer = "نامشخص"
-                seller = "نامشخص"
-
-            # سیگنال الگوریتمی
-            if change >= 3 and buy_pct >= 60:
+            if change >= 3 and buyer_share >= 60:
                 signal = "🟢 خرید"
-            elif change <= -3 and sell_pct >= 60:
+            elif change <= -3 and seller_share >= 60:
                 signal = "🔴 فروش"
             else:
                 signal = "🟡 صبر"
 
-            suspicious_text = (
-                "🟢 بله" if suspicious else "🔴 خیر"
-            )
-
-            volatility_text = (
-                "🟢 بله" if volatility else "🔴 خیر"
-            )
-
-            direction = (
-                "صعودی" if change > 0
-                else "نزولی" if change < 0
-                else "بدون تغییر"
-            )
+            if not suspicious_volume and not big_move:
+                continue
 
             message = (
-                f"🚨 هشدار بازار: {symbol}\n\n"
-                "⚠️ مسئولیت خرید و فروش بر عهده معامله‌گر است.\n\n"
-                f"حجم مشکوک: {suspicious_text}\n"
-                f"نوسان ۳٪ یا بیشتر: {volatility_text}\n\n"
-                f"حجم ۵ دقیقه: ${volume:,.0f}\n"
-                f"میانگین حجم: ${average:,.0f}\n"
-                f"ضریب حجم: {ratio:.1f} برابر\n"
-                f"تغییر قیمت: {change:+.2f}% ({direction})\n\n"
-                f"🟢 خریداران: {buyer}\n"
-                f"🔴 فروشندگان: {seller}\n\n"
+                f"🚨 هشدار نوبیتکس | {coin}\n\n"
+                f"💰 قیمت: {close_price / 10:,.0f} تومان\n"
+                f"📊 تغییر کندل ۵ دقیقه‌ای: {change:+.2f}%\n\n"
+                f"📦 حجم مشکوک: "
+                f"{'🟢 بله' if suspicious_volume else '🔴 خیر'}\n"
+                f"📈 تغییر حداقل ۳٪: "
+                f"{'🟢 بله' if big_move else '🔴 خیر'}\n\n"
+                f"🟢 سهم ارزش خرید ۶۰ معامله اخیر: "
+                f"{buyer_share:.1f}%\n"
+                f"🔴 سهم ارزش فروش ۶۰ معامله اخیر: "
+                f"{seller_share:.1f}%\n\n"
                 f"📌 سیگنال: {signal}\n"
-                "درصد خرید و فروش بر اساس ارزش ۶۰ معامله اخیر است.\n"
-                "صرافی: Bybit\n"
-                f"📅 {iran_time()}"
+                f"🕒 زمان ایران: {iran_time()}\n\n"
+                f"⚠️ مسئولیت خرید و فروش بر عهده معامله‌گر است."
             )
 
             send(message)
+            print(f"Alert sent: {symbol}")
 
-            state["crypto_sent"][symbol] = candle_id
-            save_state(state)
+            time.sleep(0.3)
 
-            print("Alert sent:", symbol)
-            time.sleep(1)
+        except Exception as e:
+            print(f"Market {symbol} failed: {e}")
+            continue
 
-        except Exception as error:
-            print("Crypto error:", symbol, error)
+    print("Nobitex crypto scan finished")
 
-
-# =================================
-# بخش دوم: دلار، طلا و نفت
-# =================================
 
 def scan_macro(state):
     print("Starting dollar, gold and oil scan")
@@ -257,12 +255,18 @@ def scan_macro(state):
         ("brent", "🛢️ نفت خام برنت")
     ]
 
-    for asset_id, name in assets:
-        try:
-            data = get_json(
-                RATE_BASE + asset_id + ".json"
-            )
+    now = time.time()
+    last_run = state.get("macro_last_run", 0)
 
+    if now - last_run < 900:
+        print("Macro scan skipped; 15 minutes not elapsed")
+        return
+
+    state["macro_last_run"] = now
+
+    for asset_id, title in assets:
+        try:
+            data = get_json(RATE_BASE + asset_id + ".json")
             item = data["item"]
 
             price = float(item["price"])
@@ -270,96 +274,68 @@ def scan_macro(state):
             updated = item.get("updated_utc", "نامشخص")
             stale = item.get("stale", False)
 
+            old_price = state.get("macro_" + asset_id)
+
+            if old_price is None:
+                state["macro_" + asset_id] = price
+                print(f"Saved first price for {asset_id}")
+                continue
+
+            old_price = float(old_price)
+            if old_price:
+                change = (price - old_price) / old_price * 100
+            else:
+                change = 0
+
             if stale:
-                print(asset_id, "Stale price; skipped")
-                continue
-
-            previous = state["macro_last"].get(asset_id)
-
-            # بار اول فقط قیمت پایه ذخیره می‌شود
-            if previous is None:
-                state["macro_last"][asset_id] = {
-                    "price": price,
-                    "time": time.time()
-                }
-                save_state(state)
-                print(asset_id, "Base price saved")
-                continue
-
-            old_price = float(previous["price"])
-
-            if old_price <= 0:
-                continue
-
-            change = (price / old_price - 1) * 100
-
-            if change > 0:
+                signal = "⚪ داده قدیمی؛ سیگنال صادر نشد"
+            elif change > 0:
                 signal = "🟢 خرید"
             elif change < 0:
                 signal = "🔴 فروش"
             else:
                 signal = "🟡 صبر"
 
-            if unit == "IRT":
-                price_text = f"{price:,.0f} تومان"
-            else:
-                price_text = f"${price:,.2f}"
-
             message = (
-                f"🌍 وضعیت بازار: {name}\n\n"
-                "⚠️ مسئولیت خرید و فروش بر عهده معامله‌گر است.\n\n"
-                f"قیمت فعلی: {price_text}\n"
+                f"🌍 وضعیت بازار: {title}\n\n"
+                f"⚠️ مسئولیت خرید و فروش بر عهده معامله‌گر است.\n\n"
+                f"قیمت فعلی: {price:,.0f} {unit}\n"
                 f"تغییر از بررسی قبلی: {change:+.3f}%\n"
-                "حجم معاملات: نامشخص\n\n"
+                f"حجم معاملات: نامشخص\n\n"
                 f"📌 سیگنال روند قیمت: {signal}\n\n"
-                f"زمان ثبت منبع: {updated} UTC\n"
+                f"زمان ثبت منبع: {updated}\n"
                 f"📅 زمان ایران: {iran_time()}\n\n"
-                "منبع قیمت: نرخ‌آرا\n"
-                "https://nerkhara.com/"
+                f"منبع قیمت: نرخ‌آرا\n"
+                f"https://nerkhara.com/"
             )
 
-            send(message)
+            if not stale:
+                send(message)
 
-            state["macro_last"][asset_id] = {
-                "price": price,
-                "time": time.time()
-            }
+            state["macro_" + asset_id] = price
+            time.sleep(0.5)
 
-            save_state(state)
-
-            print("Macro alert sent:", asset_id)
-            time.sleep(1)
-
-        except Exception as error:
-            print("Macro error:", asset_id, error)
+        except Exception as e:
+            print(f"Macro {asset_id} failed: {e}")
 
 
-# =================================
-# اجرای برنامه
-# =================================
+def main():
+    print("Scanner started")
+    state = load_state()
 
-state = load_state()
-
-try:
-    scan_crypto(state)
-except Exception as error:
-    print("Crypto scan failed:", error)
-
-
-# بررسی دلار، طلا و نفت هر ۱۵ دقیقه
-
-last_run = float(state.get("macro_last_run", 0))
-
-if time.time() - last_run >= 900:
-    state["macro_last_run"] = time.time()
-    save_state(state)
+    try:
+        scan_crypto(state)
+    except Exception as e:
+        print(f"Nobitex crypto scan failed: {e}")
 
     try:
         scan_macro(state)
-    except Exception as error:
-        print("Macro scan failed:", error)
+    except Exception as e:
+        print(f"Macro scan failed: {e}")
+
+    save_state(state)
+    print("Scanner finished")
 
 
-save_state(state)
-
-print("Scanner finished")
+if __name__ == "__main__":
+    main()
