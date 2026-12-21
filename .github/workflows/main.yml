@@ -1,4 +1,3 @@
-
 name: Crypto Volume Scanner
 
 on:
@@ -7,7 +6,7 @@ on:
     - cron: "*/5 * * * *"
 
 concurrency:
-  group: crypto-volume-scanner
+  group: crypto-scanner
   cancel-in-progress: false
 
 permissions:
@@ -18,11 +17,18 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - uses: actions/setup-python@v5
+      - name: Setup Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - name: Sync repository
+        run: git pull --rebase origin main
 
       - name: Run scanner
         env:
@@ -34,8 +40,6 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin main
-          git reset --mixed origin/main
           git add state.json
           git diff --cached --quiet || git commit -m "Update alert state"
-          git push
+          git push origin main
