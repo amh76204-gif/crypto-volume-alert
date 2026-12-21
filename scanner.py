@@ -259,7 +259,7 @@ def scan_macro(state):
     now = time.time()
     last_run = state.get("macro_last_run", 0)
 
-    if now - last_run < 600:
+    if now - last_run < 300:
         print("Macro scan skipped; 15 minutes not elapsed")
         return
 
