@@ -99,7 +99,6 @@ def scan_crypto(state):
             continue
 
     candidates.sort(reverse=True, key=lambda x: x[0])
-    candidates = candidates[:TOP_MARKETS]
 
     print(f"Checking {len(candidates)} Nobitex markets")
 
