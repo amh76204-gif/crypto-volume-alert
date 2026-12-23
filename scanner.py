@@ -176,11 +176,14 @@ def scan_crypto(state):
             big_move = abs(change) >= PRICE_CHANGE_LIMIT
 
             # Recent trades: value-weighted buyer/seller share.
-            trade_data = get_json(
+            try:
+                trade_data = get_json(
                 NOBITEX + f"/v2/trades/{symbol}"
-            )
-
-            trades = trade_data.get("trades", [])
+                )
+                trades = trade_data.get("trades", [])
+except Exception as e:
+    print(f"Trade data failed for {symbol}: {e}")
+    trades = []
 
             buy_value = 0.0
             sell_value = 0.0
