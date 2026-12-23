@@ -181,9 +181,9 @@ def scan_crypto(state):
                 NOBITEX + f"/v2/trades/{symbol}"
                 )
                 trades = trade_data.get("trades", [])
-except Exception as e:
-    print(f"Trade data failed for {symbol}: {e}")
-    trades = []
+            except Exception as e:
+                print(f"Trade data failed for {symbol}: {e}")
+                trades = []
 
             buy_value = 0.0
             sell_value = 0.0
