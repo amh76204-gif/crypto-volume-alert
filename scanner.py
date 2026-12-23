@@ -88,7 +88,7 @@ def scan_crypto(state):
 
     candidates = []
     for pair, item in markets.items():
-        if not pair.endswith("-rls") or pair == "usdt-rls":
+        if not (pair.endswith("-rls") or pair.endswith("-usdt")):
             continue
         try:
             volume = float(item.get("volumeDst", 0))
