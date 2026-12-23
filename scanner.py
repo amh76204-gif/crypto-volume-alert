@@ -67,7 +67,7 @@ def scan_crypto(state):
     print("Starting Nobitex crypto scan")
 
     stats_data = get_json(
-        NOBITEX + "/market/stats?dstCurrency=rls"
+        NOBITEX + "/market/stats"
     )
 
     if stats_data.get("status") != "ok":
