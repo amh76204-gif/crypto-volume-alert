@@ -104,8 +104,9 @@ def scan_crypto(state):
 
     for _, pair, item in candidates:
         coin = pair.split("-")[0].upper()
-        symbol = coin + "IRT"
-
+quote = pair.split("-")[1].upper()
+symbol = coin + ("IRT" if quote == "RLS" else "USDT")
+min_turnover = VOLUME_USD_MIN * usdt_price if quote == "RLS" else VOLUME_USD_MIN
         try:
             now = int(time.time())
 
@@ -219,10 +220,12 @@ def scan_crypto(state):
 
             if not suspicious_volume and not big_move:
                 continue
-
+            price_label = "تومان" if quote == "RLS" else "دلار"
+            display_price = close_price / 10 if quote == "RLS" else close_price
+            price_text = f"{display_price:,.0f}" if quote == "RLS" else f"{display_price:,.6f}"
             message = (
                 f"🚨 هشدار نوبیتکس | {coin}\n\n"
-                f"💰 قیمت: {close_price / 10:,.0f} تومان\n"
+                f"💰 قیمت: {price_text} {price_label}\n"
                 f"📊 تغییر کندل ۵ دقیقه‌ای: {change:+.2f}%\n\n"
                 f"📦 حجم مشکوک: "
                 f"{'🟢 بله' if suspicious_volume else '🔴 خیر'}\n"
