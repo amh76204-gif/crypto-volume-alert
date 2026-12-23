@@ -104,9 +104,9 @@ def scan_crypto(state):
 
     for _, pair, item in candidates:
         coin = pair.split("-")[0].upper()
-quote = pair.split("-")[1].upper()
-symbol = coin + ("IRT" if quote == "RLS" else "USDT")
-min_turnover = VOLUME_USD_MIN * usdt_price if quote == "RLS" else VOLUME_USD_MIN
+        quote = pair.split("-")[1].upper()
+        symbol = coin + ("IRT" if quote == "RLS" else "USDT")
+        min_turnover = VOLUME_USD_MIN * usdt_price if quote == "RLS" else VOLUME_USD_MIN
         try:
             now = int(time.time())
 
