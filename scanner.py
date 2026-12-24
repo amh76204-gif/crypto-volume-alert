@@ -423,8 +423,8 @@ def scan_crypto(state):
                 f"📊 تغییر کندل ۵ دقیقه‌ای: "
                 f"{change:+.2f}%\n"
 
-                f"📈 EMA9: {ema9:,.4f} | "
-                f"EMA21: {ema21:,.4f}\n"
+                f"📈 EMA9: {ema9 / (10 if quote == 'RLS' else 1):,.4f} | "
+                f"EMA21: {ema21 / (10 if quote == 'RLS' else 1):,.4f}\n"
 
                 f"⚖️ RSI14: {rsi14:.1f}\n"
 
