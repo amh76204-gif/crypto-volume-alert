@@ -1,3 +1,4 @@
+
 import os
 import json
 import time
@@ -18,11 +19,8 @@ STATE_FILE = "state.json"
 
 IRAN = ZoneInfo("Asia/Tehran")
 
-# Each run checks this many markets.
-# The scanner rotates through ALL eligible markets.
-MARKETS_PER_RUN = 20
+# All eligible active markets are scanned in every run.
 
-# Nobitex OHLC resolutions
 SHORT_TFS = {
     "5": "۵ دقیقه",
     "15": "۱۵ دقیقه",
@@ -40,17 +38,17 @@ MIN_REQUEST_INTERVAL = 1.05
 REQUEST_TIMEOUT = 25
 MIN_CANDLE_COUNT = 70
 
-# Risk levels based on ATR.
 STOP_ATR = 1.5
 TARGET_ATR = [1.5, 3.0, 4.5]
 
-# Minimum turnover in quote currency.
-MIN_TURNOVER_USDT = 50000
+# Zero means no minimum turnover filter.
+MIN_TURNOVER_USDT = 0
 
 TELEGRAM_TOKEN = os.environ["TELEGRAM_TOKEN"]
 TELEGRAM_CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
 
 _last_request = 0.0
+
 
 # ==================================================
 # HTTP
@@ -60,7 +58,9 @@ def get_json(url):
     global _last_request
 
     for attempt in range(4):
-        wait = MIN_REQUEST_INTERVAL - (time.monotonic() - _last_request)
+        wait = MIN_REQUEST_INTERVAL - (
+            time.monotonic() - _last_request
+        )
 
         if wait > 0:
             time.sleep(wait)
@@ -88,6 +88,7 @@ def get_json(url):
 
     raise RuntimeError("API request failed")
 
+
 def send_telegram(message):
     url = f"{TELEGRAM_API}/bot{TELEGRAM_TOKEN}/sendMessage"
 
@@ -106,6 +107,7 @@ def send_telegram(message):
     if not result.get("ok"):
         raise RuntimeError("Telegram message failed")
 
+
 # ==================================================
 # STATE
 # ==================================================
@@ -118,6 +120,7 @@ def load_state():
     except (OSError, json.JSONDecodeError):
         return {}
 
+
 def save_state(state):
     temp_file = STATE_FILE + ".tmp"
 
@@ -126,8 +129,10 @@ def save_state(state):
 
     os.replace(temp_file, STATE_FILE)
 
+
 def iran_time():
     return datetime.now(IRAN).strftime("%Y/%m/%d - %H:%M:%S")
+
 
 # ==================================================
 # INDICATORS
@@ -144,6 +149,7 @@ def ema(values, period):
         result = value * alpha + result * (1 - alpha)
 
     return result
+
 
 def rsi(values, period=14):
     if len(values) < period + 1:
@@ -169,6 +175,7 @@ def rsi(values, period=14):
     rs = avg_gain / avg_loss
     return 100 - (100 / (1 + rs))
 
+
 def macd(values):
     if len(values) < 35:
         return None
@@ -180,20 +187,25 @@ def macd(values):
         return None
 
     macd_line = fast - slow
-
-    # Calculate historical MACD values for signal line.
     macd_values = []
 
     for i in range(26, len(values) + 1):
         part = values[:i]
-        macd_values.append(ema(part, 12) - ema(part, 26))
+        macd_values.append(
+            ema(part, 12) - ema(part, 26)
+        )
 
     signal_line = ema(macd_values, 9)
 
     if signal_line is None:
         return None
 
-    return macd_line, signal_line, macd_line - signal_line
+    return (
+        macd_line,
+        signal_line,
+        macd_line - signal_line
+    )
+
 
 def atr(highs, lows, closes, period=14):
     if len(closes) < period + 1:
@@ -209,6 +221,7 @@ def atr(highs, lows, closes, period=14):
         ))
 
     return sum(ranges[-period:]) / period
+
 
 # ==================================================
 # MARKET DATA
@@ -237,7 +250,6 @@ def get_candles(symbol, resolution):
     if count < MIN_CANDLE_COUNT:
         return None
 
-    # Ignore the currently forming candle.
     count -= 1
 
     if count < MIN_CANDLE_COUNT:
@@ -253,15 +265,13 @@ def get_candles(symbol, resolution):
     }
 
     if any(
-        not all(
-            value > 0
-            for value in result[key]
-        )
+        not all(value > 0 for value in result[key])
         for key in ("opens", "highs", "lows", "closes")
     ):
         return None
 
     return result
+
 
 def get_markets():
     data = get_json(NOBITEX + "/market/stats")
@@ -283,7 +293,10 @@ def get_markets():
     candidates = []
 
     for pair, item in markets.items():
-        if not (pair.endswith("-rls") or pair.endswith("-usdt")):
+        if not (
+            pair.endswith("-rls")
+            or pair.endswith("-usdt")
+        ):
             continue
 
         try:
@@ -307,7 +320,9 @@ def get_markets():
                 continue
 
             coin = pair.split("-")[0].upper()
-            symbol = coin + ("IRT" if quote == "rls" else "USDT")
+            symbol = coin + (
+                "IRT" if quote == "rls" else "USDT"
+            )
 
             candidates.append({
                 "pair": pair,
@@ -326,6 +341,7 @@ def get_markets():
     )
 
     return candidates, usdt_price
+
 
 # ==================================================
 # TECHNICAL ANALYSIS
@@ -360,7 +376,6 @@ def analyze_timeframe(symbol, resolution):
 
     macd_line, signal_line, histogram = macd_result
 
-    # Each condition contributes one point.
     buy_score = 0
     sell_score = 0
 
@@ -384,7 +399,6 @@ def analyze_timeframe(symbol, resolution):
     elif 30 <= rsi14 <= 50:
         sell_score += 1
 
-    # Local support and resistance from completed candles.
     support = min(lows[-30:])
     resistance = max(highs[-30:])
 
@@ -401,6 +415,7 @@ def analyze_timeframe(symbol, resolution):
         "buy_score": buy_score,
         "sell_score": sell_score,
     }
+
 
 def analyze_group(symbol, timeframes):
     results = {}
@@ -450,6 +465,7 @@ def analyze_group(symbol, timeframes):
         "results": results,
     }
 
+
 # ==================================================
 # MESSAGE
 # ==================================================
@@ -460,12 +476,11 @@ def display_price(value, quote):
 
     return f"{value:,.6f} تتر"
 
+
 def build_message(market, group, title):
     direction = group["direction"]
     results = group["results"]
 
-    # Use the smallest timeframe as the reference for short-term,
-    # and the 1-hour timeframe as the reference for medium-term.
     primary_key = "5" if title == "کوتاه‌مدت" else "60"
     primary = results[primary_key]
 
@@ -523,46 +538,34 @@ def build_message(market, group, title):
         "",
         "⚠️ این پیام تحلیل است، نه دستور معامله.",
         "⚠️ اهداف و حد ضرر تضمین اجرا یا سود نیستند.",
-        "⚠️ اندازه موقعیت باید با سرمایه و ریسک مجاز شما تعیین شود.",
     ])
 
     return "\n".join(lines)
 
+
 # ==================================================
-# SCAN
+# SCAN ALL MARKETS
 # ==================================================
 
 def scan(state):
     markets, usdt_price = get_markets()
-
     total = len(markets)
 
     if total == 0:
         print("No eligible active markets found.")
         return
 
-    cursor = int(state.get("market_cursor", 0)) % total
-
-    selected = []
-
-    for i in range(min(MARKETS_PER_RUN, total)):
-        selected.append(markets[(cursor + i) % total])
-
-    next_cursor = (cursor + len(selected)) % total
-
     print(f"Eligible markets: {total}")
-    print(f"Markets in this run: {len(selected)}")
-    print(f"Starting market index: {cursor}")
+    print("Scanning ALL active markets...")
 
     checked = 0
     failed = 0
     alerts = 0
 
-    for market in selected:
-        coin = market["coin"]
+    for index, market in enumerate(markets, start=1):
         symbol = market["symbol"]
 
-        print(f"Analyzing {symbol}")
+        print(f"[{index}/{total}] Analyzing {symbol}")
 
         try:
             short = analyze_group(symbol, SHORT_TFS)
@@ -575,8 +578,6 @@ def scan(state):
 
             checked += 1
 
-            # Conflicting short and medium directions:
-            # do not send a buy or sell alert.
             if (
                 short["direction"] != "NONE"
                 and medium["direction"] != "NONE"
@@ -616,24 +617,19 @@ def scan(state):
             failed += 1
             print(f"Market error {symbol}: {error}")
 
-        # Save progress after each market.
-        state["market_cursor"] = (
-            (markets.index(market) + 1) % total
-        )
         save_state(state)
 
-    state["market_cursor"] = next_cursor
     state["last_scan_time"] = int(time.time())
     state["last_market_total"] = total
     save_state(state)
 
     print("--------------------------------")
-    print(f"Total eligible markets: {total}")
+    print(f"Total active markets: {total}")
     print(f"Markets checked successfully: {checked}")
     print(f"Markets failed: {failed}")
     print(f"Alerts sent: {alerts}")
-    print(f"Next scan cursor: {next_cursor}")
-    print("Scan finished.")
+    print("All-market scan finished.")
+
 
 # ==================================================
 # MAIN
@@ -645,15 +641,10 @@ def main():
     print("Automatic trading is disabled.")
 
     state = load_state()
-
-    try:
-        scan(state)
-
-    except Exception as error:
-        print(f"Scanner stopped: {error}")
-        raise
+    scan(state)
 
     print("Nobitex Crypto Advisor finished")
+
 
 if __name__ == "__main__":
     main()
