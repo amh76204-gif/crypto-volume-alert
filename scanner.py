@@ -30,8 +30,8 @@ PIVOT_LEFT = 2
 PIVOT_RIGHT = 2
 PIVOT_LOOKBACK = 20
 
-# فیلترهای جدید سیگنال
-MIN_VOLUME_RATIO = 1.0
+# Signal filters
+MIN_VOLUME_RATIO = 0.5
 
 MIN_BUY_PRESSURE = 60
 MIN_SELL_PRESSURE = 60
@@ -50,10 +50,12 @@ SELL_RSI_MAX = 75
 
 def get_json(url, timeout=20):
     req = urllib.request.Request(
-        url, headers={"User-Agent": "Mozilla/5.0"}
+        url,
+        headers={"User-Agent": "Mozilla/5.0"}
     )
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode("utf-8"))
+
+    with urllib.request.urlopen(req, timeout=timeout) as response:
+        return json.loads(response.read().decode("utf-8"))
 
 
 def send_telegram(message):
@@ -70,27 +72,33 @@ def send_telegram(message):
 
     try:
         req = urllib.request.Request(url, data=data)
-        with urllib.request.urlopen(req, timeout=25) as r:
-            return json.loads(
-                r.read().decode("utf-8")
-            ).get("ok", False)
 
-    except Exception as e:
-        print("Telegram error:", e)
+        with urllib.request.urlopen(req, timeout=25) as response:
+            result = json.loads(
+                response.read().decode("utf-8")
+            )
+
+            if not result.get("ok"):
+                print("Telegram rejected message:", result)
+
+            return result.get("ok", False)
+
+    except Exception as error:
+        print("Telegram error:", error)
         return False
 
 
 def load_state():
     try:
-        with open(STATE_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
+        with open(STATE_FILE, "r", encoding="utf-8") as file:
+            return json.load(file)
     except Exception:
         return {}
 
 
 def save_state(state):
-    with open(STATE_FILE, "w", encoding="utf-8") as f:
-        json.dump(state, f, ensure_ascii=False, indent=2)
+    with open(STATE_FILE, "w", encoding="utf-8") as file:
+        json.dump(state, file, ensure_ascii=False, indent=2)
 
 
 def number(value, default=0):
@@ -103,9 +111,11 @@ def number(value, default=0):
 def fmt_price(value):
     if value >= 1000:
         return f"{value:,.0f}"
+
     if value >= 1:
-        return f"{value:.4f}"
-    return f"{value:.8f}".rstrip("0")
+        return f"{value:.4f}".rstrip("0").rstrip(".")
+
+    return f"{value:.8f}".rstrip("0").rstrip(".")
 
 
 def get_markets():
@@ -140,7 +150,7 @@ def get_markets():
         })
 
     markets.sort(
-        key=lambda x: x["turnover"],
+        key=lambda market: market["turnover"],
         reverse=True
     )
 
@@ -175,11 +185,11 @@ def get_candles(symbol):
     if not all(arrays):
         return []
 
-    length = min(len(a) for a in arrays)
+    length = min(len(array) for array in arrays)
     candles = []
 
     for i in range(length):
-        c = {
+        candle = {
             "time": int(arrays[0][i]),
             "open": number(arrays[1][i]),
             "high": number(arrays[2][i]),
@@ -188,12 +198,16 @@ def get_candles(symbol):
             "volume": number(arrays[5][i])
         }
 
-        if c["close"] > 0 and c["volume"] >= 0:
-            candles.append(c)
+        if (
+            candle["close"] > 0
+            and candle["volume"] >= 0
+            and candle["high"] >= candle["low"]
+        ):
+            candles.append(candle)
 
-    candles.sort(key=lambda x: x["time"])
+    candles.sort(key=lambda candle: candle["time"])
 
-    # حذف کندل در حال تشکیل
+    # Remove the currently forming candle
     if candles:
         candles = candles[:-1]
 
@@ -202,15 +216,18 @@ def get_candles(symbol):
 
 def get_recent_trades(symbol):
     try:
-        data = get_json(NOBITEX + "/v2/trades/" + symbol)
+        data = get_json(
+            NOBITEX + "/v2/trades/" + symbol
+        )
 
         if data.get("status") != "ok":
+            print("Trades API status:", symbol, data.get("status"))
             return []
 
         return data.get("trades", [])
 
-    except Exception as e:
-        print("Trades error:", symbol, e)
+    except Exception as error:
+        print("Trades error:", symbol, error)
         return []
 
 
@@ -223,10 +240,12 @@ def trade_pressure(trades):
         volume = number(trade.get("volume"))
         value = price * volume
 
-        if trade.get("type") == "buy":
+        trade_type = str(trade.get("type", "")).lower()
+
+        if trade_type == "buy":
             buy_value += value
 
-        elif trade.get("type") == "sell":
+        elif trade_type == "sell":
             sell_value += value
 
     total = buy_value + sell_value
@@ -250,22 +269,23 @@ def volume_analysis(candles):
     previous = candles[-21:-1]
     current = candles[-1]
 
-    avg = sum(
-        c["volume"] for c in previous
+    average_volume = sum(
+        candle["volume"] for candle in previous
     ) / len(previous)
 
-    if avg <= 0:
+    if average_volume <= 0:
         return 0, 0
 
-    ratio = current["volume"] / avg
+    ratio = current["volume"] / average_volume
 
     previous_close = candles[-2]["close"]
     change = 0
 
     if previous_close > 0:
         change = (
-            current["close"] - previous_close
-        ) / previous_close * 100
+            (current["close"] - previous_close)
+            / previous_close
+        ) * 100
 
     return ratio, change
 
@@ -284,8 +304,8 @@ def find_latest_pivot(candles):
     end = len(candles) - PIVOT_RIGHT
 
     for i in range(end - 1, start - 1, -1):
-
         left = candles[i - PIVOT_LEFT:i]
+
         right = candles[
             i + 1:i + 1 + PIVOT_RIGHT
         ]
@@ -294,11 +314,13 @@ def find_latest_pivot(candles):
         high = candles[i]["high"]
 
         is_low = all(
-            low < c["low"] for c in left + right
+            low < candle["low"]
+            for candle in left + right
         )
 
         is_high = all(
-            high > c["high"] for c in left + right
+            high > candle["high"]
+            for candle in left + right
         )
 
         if is_low and low > 0:
@@ -337,7 +359,7 @@ def find_latest_pivot(candles):
 
 
 def calculate_rsi(candles, period=14):
-    closes = [c["close"] for c in candles]
+    closes = [candle["close"] for candle in candles]
 
     if len(closes) <= period:
         return 50
@@ -347,6 +369,7 @@ def calculate_rsi(candles, period=14):
 
     for i in range(1, len(closes)):
         diff = closes[i] - closes[i - 1]
+
         gains.append(max(diff, 0))
         losses.append(max(-diff, 0))
 
@@ -368,7 +391,7 @@ def text_volume_chart(candles):
         return "داده حجم موجود نیست"
 
     max_volume = max(
-        c["volume"] for c in recent
+        candle["volume"] for candle in recent
     )
 
     if max_volume <= 0:
@@ -376,15 +399,17 @@ def text_volume_chart(candles):
 
     lines = []
 
-    for i, c in enumerate(recent, 1):
+    for i, candle in enumerate(recent, 1):
         size = int(
-            c["volume"] / max_volume * 12
+            candle["volume"] / max_volume * 12
         )
 
         bar = "█" * max(1, size)
 
         direction = (
-            "🟩" if c["close"] >= c["open"] else "🟥"
+            "🟩"
+            if candle["close"] >= candle["open"]
+            else "🟥"
         )
 
         lines.append(
@@ -507,12 +532,10 @@ def process_market(market, state):
         ratio, change = volume_analysis(candles)
         rsi = calculate_rsi(candles)
 
-        # فیلتر حجم
+        # Volume filter
         if ratio < MIN_VOLUME_RATIO:
             print(
-                "Rejected - low volume:",
-                symbol,
-                ratio
+                f"Rejected - low volume: {symbol} {ratio:.2f}"
             )
             return
 
@@ -525,7 +548,7 @@ def process_market(market, state):
             print("No trade pressure data:", symbol)
             return
 
-        # فیلتر خرید
+        # Buy filters
         if pivot["side"] == "BUY":
 
             if pivot["distance"] > MAX_BUY_DISTANCE:
@@ -540,7 +563,7 @@ def process_market(market, state):
                 print("Buy rejected - RSI:", symbol, rsi)
                 return
 
-        # فیلتر فروش
+        # Sell filters
         elif pivot["side"] == "SELL":
 
             if pivot["distance"] > MAX_SELL_DISTANCE:
@@ -581,8 +604,8 @@ def process_market(market, state):
             save_state(state)
             print("Alert sent:", alert_key)
 
-    except Exception as e:
-        print("Market error:", symbol, repr(e))
+    except Exception as error:
+        print("Market error:", symbol, repr(error))
 
 
 def main():
