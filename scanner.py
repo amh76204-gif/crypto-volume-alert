@@ -42,6 +42,20 @@ BUY_RSI_MAX = 60
 SELL_RSI_MIN = 50
 SELL_RSI_MAX = 75
 
+# اهداف پله‌ای
+TARGET_1 = 2.0
+TARGET_2 = 4.0
+TARGET_3 = 6.0
+
+# تنظیمات هشدار زودهنگام پامپ و دامپ
+PRE_VOLUME_MIN = 1.3
+PRE_VOLUME_HIGH = 1.6
+PRE_VOLUME_CONFIRMED = 2.0
+
+PRE_PRESSURE_MIN = 55
+PRE_PRESSURE_HIGH = 62
+PRE_PRESSURE_CONFIRMED = 65
+
 # ==============================================
 
 
@@ -184,6 +198,7 @@ def get_candles(symbol):
 
     candles.sort(key=lambda x: x["time"])
 
+    # حذف کندل در حال تشکیل
     if candles:
         candles = candles[:-1]
 
@@ -356,6 +371,238 @@ def text_volume_chart(candles):
     return "\n".join(lines)
 
 
+# ============== EARLY PUMP / DUMP ==============
+
+def detect_early_move(candles, pressure, ratio, change):
+    buy_pct, sell_pct, buy_value, sell_value, net = pressure
+
+    if len(candles) < 25:
+        return None
+
+    current = candles[-1]
+    previous = candles[-2]
+
+    # تغییر قیمت در کندل جاری و قبلی
+    previous_change = 0
+    if previous["open"] > 0:
+        previous_change = (
+            (previous["close"] - previous["open"])
+            / previous["open"]
+        ) * 100
+
+    # پیش‌پامپ: حجم و فشار خرید بالا، بدون جهش شدید قیمت
+    if (
+        ratio >= PRE_VOLUME_MIN
+        and buy_pct >= PRE_PRESSURE_MIN
+        and net > 0
+        and change < PUMP_CHANGE
+        and change > -1.0
+    ):
+        if (
+            ratio >= PRE_VOLUME_CONFIRMED
+            and buy_pct >= PRE_PRESSURE_CONFIRMED
+            and change >= 2.0
+        ):
+            return {
+                "direction": "PUMP",
+                "level": "CONFIRMED",
+                "reasons": [
+                    "افزایش شدید حجم معاملات",
+                    "غلبه محسوس خریداران",
+                    "ورود خالص تخمینی پول",
+                    "افزایش قیمت همراه حجم"
+                ]
+            }
+
+        if (
+            ratio >= PRE_VOLUME_HIGH
+            and buy_pct >= PRE_PRESSURE_HIGH
+        ):
+            return {
+                "direction": "PUMP",
+                "level": "HIGH",
+                "reasons": [
+                    "حجم بالاتر از میانگین",
+                    "قدرت خریداران بالا",
+                    "ورود خالص تخمینی پول"
+                ]
+            }
+
+        return {
+            "direction": "PUMP",
+            "level": "WATCH",
+            "reasons": [
+                "نشانه اولیه افزایش حجم",
+                "فشار خرید بیشتر از فروش",
+                "جریان پول تخمینی مثبت"
+            ]
+        }
+
+    # پیش‌دامپ: حجم و فشار فروش بالا، بدون ریزش شدید قیمت
+    if (
+        ratio >= PRE_VOLUME_MIN
+        and sell_pct >= PRE_PRESSURE_MIN
+        and net < 0
+        and change > -PUMP_CHANGE
+        and change < 1.0
+    ):
+        if (
+            ratio >= PRE_VOLUME_CONFIRMED
+            and sell_pct >= PRE_PRESSURE_CONFIRMED
+            and change <= -2.0
+        ):
+            return {
+                "direction": "DUMP",
+                "level": "CONFIRMED",
+                "reasons": [
+                    "افزایش شدید حجم معاملات",
+                    "غلبه محسوس فروشندگان",
+                    "خروج خالص تخمینی پول",
+                    "افت قیمت همراه حجم"
+                ]
+            }
+
+        if (
+            ratio >= PRE_VOLUME_HIGH
+            and sell_pct >= PRE_PRESSURE_HIGH
+        ):
+            return {
+                "direction": "DUMP",
+                "level": "HIGH",
+                "reasons": [
+                    "حجم بالاتر از میانگین",
+                    "قدرت فروشندگان بالا",
+                    "خروج خالص تخمینی پول"
+                ]
+            }
+
+        return {
+            "direction": "DUMP",
+            "level": "WATCH",
+            "reasons": [
+                "نشانه اولیه افزایش فشار فروش",
+                "فروشندگان قوی‌تر از خریداران",
+                "جریان پول تخمینی منفی"
+            ]
+        }
+
+    # بررسی حرکت در حال وقوع
+    if (
+        ratio >= VOLUME_SPIKE
+        and abs(change) >= PUMP_CHANGE
+    ):
+        if change > 0 and buy_pct >= 60:
+            return {
+                "direction": "PUMP",
+                "level": "CONFIRMED",
+                "reasons": [
+                    "افزایش شدید قیمت",
+                    "افزایش حجم معاملات",
+                    "تأیید فشار خرید"
+                ]
+            }
+
+        if change < 0 and sell_pct >= 60:
+            return {
+                "direction": "DUMP",
+                "level": "CONFIRMED",
+                "reasons": [
+                    "افت شدید قیمت",
+                    "افزایش حجم معاملات",
+                    "تأیید فشار فروش"
+                ]
+            }
+
+    return None
+
+
+def make_early_message(
+    market, candles, pressure, ratio, change, signal
+):
+    buy_pct, sell_pct, buy_value, sell_value, net = pressure
+
+    current = candles[-1]
+    price = current["close"]
+    rsi = calculate_rsi(candles)
+
+    if signal["direction"] == "PUMP":
+        if signal["level"] == "WATCH":
+            title = "🟡 مراقبت از پیش‌پامپ"
+        elif signal["level"] == "HIGH":
+            title = "🟠 احتمال بالای پامپ"
+        else:
+            title = "🚨 پامپ در حال وقوع / تأیید اولیه"
+    else:
+        if signal["level"] == "WATCH":
+            title = "🟡 مراقبت از پیش‌دامپ"
+        elif signal["level"] == "HIGH":
+            title = "🟠 احتمال بالای دامپ"
+        else:
+            title = "🚨 دامپ در حال وقوع / تأیید اولیه"
+
+    iran_time = datetime.fromtimestamp(
+        current["time"], IRAN
+    ).strftime("%Y/%m/%d %H:%M")
+
+    reasons = "\n".join(
+        "• " + reason for reason in signal["reasons"]
+    )
+
+    return (
+        f"{title}\n"
+        f"━━━━━━━━━━━━━━\n"
+        f"ارز: {market['name']}/USDT\n"
+        f"قیمت فعلی: {fmt_price(price)}\n"
+        f"تغییر کندل: {change:+.2f}%\n"
+        f"حجم نسبت به میانگین: {ratio:.2f} برابر\n"
+        f"قدرت خریدار: {buy_pct:.1f}%\n"
+        f"قدرت فروشنده: {sell_pct:.1f}%\n"
+        f"خالص جریان پول تخمینی: {net:+,.0f}\n"
+        f"RSI: {rsi:.1f}\n"
+        f"━━━━━━━━━━━━━━\n"
+        f"دلایل هشدار:\n{reasons}\n"
+        f"━━━━━━━━━━━━━━\n"
+        f"نمودار حجم:\n{text_volume_chart(candles)}\n"
+        f"زمان: {iran_time}\n"
+        f"⚠️ این هشدار پیش‌بینی قطعی نیست."
+    )
+
+
+def process_early_alert(
+    market, candles, pressure, ratio, change, state
+):
+    signal = detect_early_move(
+        candles, pressure, ratio, change
+    )
+
+    if not signal:
+        return
+
+    symbol = market["symbol"]
+    candle_time = candles[-1]["time"]
+
+    alert_key = (
+        symbol + "_EARLY_"
+        + signal["direction"] + "_"
+        + signal["level"] + "_"
+        + str(candle_time)
+    )
+
+    if state.get(alert_key):
+        return
+
+    message = make_early_message(
+        market, candles, pressure, ratio, change, signal
+    )
+
+    if send_telegram(message):
+        state[alert_key] = True
+        save_state(state)
+        print("Early alert sent:", alert_key)
+
+
+# ================= BUY / SELL ALERTS =================
+
 def make_message(market, candles, pivot, pressure, ratio, change):
     buy_pct, sell_pct, buy_value, sell_value, net = pressure
 
@@ -366,15 +613,26 @@ def make_message(market, candles, pivot, pressure, ratio, change):
     if pivot["side"] == "BUY":
         title = "🟢 هشدار خرید اسپات - کف موج"
         action = "بررسی ورود پله‌ای"
+
         stop = pivot["price"] * 0.985
-        target1 = price * 1.02
-        target2 = price * 1.04
+
+        target1 = price * (1 + TARGET_1 / 100)
+        target2 = price * (1 + TARGET_2 / 100)
+        target3 = price * (1 + TARGET_3 / 100)
+
+        direction = "صعودی"
+
     else:
         title = "🔴 هشدار فروش اسپات - سقف موج"
         action = "بررسی خروج یا ذخیره سود"
+
         stop = pivot["price"] * 1.015
-        target1 = price * 0.98
-        target2 = price * 0.96
+
+        target1 = price * (1 - TARGET_1 / 100)
+        target2 = price * (1 - TARGET_2 / 100)
+        target3 = price * (1 - TARGET_3 / 100)
+
+        direction = "نزولی"
 
     volume_text = (
         f"⚠️ حجم مشکوک: {ratio:.1f} برابر میانگین"
@@ -429,12 +687,19 @@ def make_message(market, candles, pivot, pressure, ratio, change):
         f"━━━━━━━━━━━━━━\n"
         f"📍 {action}\n"
         f"حد ضرر محاسباتی: {fmt_price(stop)}\n"
-        f"هدف اول: {fmt_price(target1)}\n"
-        f"هدف دوم: {fmt_price(target2)}\n"
+        f"━━━━━━━━━━━━━━\n"
+        f"🎯 اهداف پله‌ای {direction}:\n"
+        f"حد سود پله اول ({TARGET_1:.0f}%): "
+        f"{fmt_price(target1)}\n"
+        f"حد سود پله دوم ({TARGET_2:.0f}%): "
+        f"{fmt_price(target2)}\n"
+        f"حد سود پله سوم ({TARGET_3:.0f}%): "
+        f"{fmt_price(target3)}\n"
         f"━━━━━━━━━━━━━━\n"
         f"نمودار حجم ۱۰ کندل:\n"
         f"{text_volume_chart(candles)}\n"
         f"زمان: {iran_time}\n"
+        f"⚠️ اهداف نسبت به قیمت زمان هشدار محاسبه شده‌اند.\n"
         f"⚠️ هشدار تحلیلی است؛ تضمین سود نیست."
     )
 
@@ -449,23 +714,34 @@ def process_market(market, state):
             print("Not enough candles:", symbol)
             return
 
+        ratio, change = volume_analysis(candles)
+
+        # دریافت معاملات برای تحلیل فشار خرید و فروش
+        trades = get_recent_trades(symbol)
+        pressure = trade_pressure(trades)
+
+        buy_pct, sell_pct = pressure[0], pressure[1]
+
+        # هشدار زودهنگام مستقل از پیوت
+        if buy_pct + sell_pct > 0:
+            process_early_alert(
+                market, candles, pressure, ratio, change, state
+            )
+        else:
+            print("No trade pressure data:", symbol)
+
+        # ادامه بررسی سیگنال‌های معمول خرید و فروش
         pivot = find_latest_pivot(candles)
 
         if not pivot:
             print("No confirmed pivot:", symbol)
             return
 
-        ratio, change = volume_analysis(candles)
         rsi = calculate_rsi(candles)
 
         if ratio < MIN_VOLUME_RATIO:
             print("Rejected - low volume:", symbol, ratio)
             return
-
-        trades = get_recent_trades(symbol)
-        pressure = trade_pressure(trades)
-
-        buy_pct, sell_pct = pressure[0], pressure[1]
 
         if buy_pct + sell_pct == 0:
             print("No trade pressure data:", symbol)
