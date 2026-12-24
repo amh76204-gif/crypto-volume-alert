@@ -1,148 +1,137 @@
-
 import os
 import json
 import time
 import urllib.request
 import urllib.parse
-import urllib.error
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-# -------------------- Settings --------------------
+# ==================================================
+# NOBITEX CRYPTO ADVISOR
+# Short-term + Medium-term
+# Alert only - NO automatic trading
+# ==================================================
 
 NOBITEX = "https://apiv2.nobitex.ir"
+TELEGRAM_API = "https://api.telegram.org"
 STATE_FILE = "state.json"
 
-VOLUME_USD_MIN = 50000
-VOLUME_MULTIPLIER = 4
-CANDLE_MINUTES = "5"
+IRAN = ZoneInfo("Asia/Tehran")
 
-REQUEST_DELAY = 0.35
+# Each run checks this many markets.
+# The scanner rotates through ALL eligible markets.
+MARKETS_PER_RUN = 20
+
+# Nobitex OHLC resolutions
+SHORT_TFS = {
+    "5": "۵ دقیقه",
+    "15": "۱۵ دقیقه",
+    "30": "۳۰ دقیقه",
+}
+
+MEDIUM_TFS = {
+    "60": "۱ ساعت",
+    "240": "۴ ساعت",
+    "D": "روزانه",
+}
+
+CANDLE_COUNT = 150
+MIN_REQUEST_INTERVAL = 1.05
+REQUEST_TIMEOUT = 25
+MIN_CANDLE_COUNT = 70
+
+# Risk levels based on ATR.
+STOP_ATR = 1.5
+TARGET_ATR = [1.5, 3.0, 4.5]
+
+# Minimum turnover in quote currency.
+MIN_TURNOVER_USDT = 50000
 
 TELEGRAM_TOKEN = os.environ["TELEGRAM_TOKEN"]
 TELEGRAM_CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
-IRAN = ZoneInfo("Asia/Tehran")
 
+_last_request = 0.0
 
-# -------------------- General helpers --------------------
+# ==================================================
+# HTTP
+# ==================================================
 
 def get_json(url):
-    """Fetch JSON with limited retries for temporary API errors."""
+    global _last_request
 
     for attempt in range(4):
-        try:
-            request = urllib.request.Request(
-                url,
-                headers={
-                    "User-Agent": "Mozilla/5.0",
-                    "Accept": "application/json"
-                }
-            )
+        wait = MIN_REQUEST_INTERVAL - (time.monotonic() - _last_request)
 
-            with urllib.request.urlopen(request, timeout=30) as response:
-                return json.loads(response.read().decode("utf-8"))
-
-        except urllib.error.HTTPError as error:
-            code = error.code
-
-            # 403: retry once only; repeated requests may worsen blocking.
-            if code == 403 and attempt == 0:
-                print("HTTP 403 received; retrying once after 8 seconds")
-                time.sleep(8)
-                continue
-
-            # Temporary server or rate-limit errors.
-            if code in (429, 500, 502, 503, 504) and attempt < 3:
-                wait = (2, 5, 10)[attempt]
-                print(f"HTTP {code}; retrying in {wait} seconds")
-                time.sleep(wait)
-                continue
-
-            raise
-
-        except (urllib.error.URLError, TimeoutError, ConnectionError):
-            if attempt >= 3:
-                raise
-
-            wait = (2, 5, 10)[attempt]
-            print(f"Network error; retrying in {wait} seconds")
+        if wait > 0:
             time.sleep(wait)
 
-    raise RuntimeError("Could not retrieve API data")
+        request = urllib.request.Request(
+            url,
+            headers={"User-Agent": "Nobitex-Crypto-Advisor/1.0"}
+        )
 
+        try:
+            with urllib.request.urlopen(
+                request, timeout=REQUEST_TIMEOUT
+            ) as response:
+                raw = response.read().decode("utf-8")
+                _last_request = time.monotonic()
+                return json.loads(raw)
 
-def send(message):
-    url = (
-        f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
-    )
+        except Exception:
+            _last_request = time.monotonic()
+
+            if attempt == 3:
+                raise
+
+            time.sleep(2 ** attempt)
+
+    raise RuntimeError("API request failed")
+
+def send_telegram(message):
+    url = f"{TELEGRAM_API}/bot{TELEGRAM_TOKEN}/sendMessage"
 
     payload = urllib.parse.urlencode({
         "chat_id": TELEGRAM_CHAT_ID,
-        "text": message
+        "text": message,
     }).encode()
 
     request = urllib.request.Request(url, data=payload)
 
-    with urllib.request.urlopen(request, timeout=30) as response:
+    with urllib.request.urlopen(
+        request, timeout=REQUEST_TIMEOUT
+    ) as response:
         result = json.loads(response.read().decode("utf-8"))
 
     if not result.get("ok"):
-        raise RuntimeError("Telegram rejected message")
+        raise RuntimeError("Telegram message failed")
 
+# ==================================================
+# STATE
+# ==================================================
+
+def load_state():
+    try:
+        with open(STATE_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+def save_state(state):
+    temp_file = STATE_FILE + ".tmp"
+
+    with open(temp_file, "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False, indent=2)
+
+    os.replace(temp_file, STATE_FILE)
 
 def iran_time():
     return datetime.now(IRAN).strftime("%Y/%m/%d - %H:%M:%S")
 
-
-def load_state():
-    try:
-        with open(STATE_FILE, "r", encoding="utf-8") as file:
-            return json.load(file)
-    except (OSError, json.JSONDecodeError):
-        return {}
-
-
-def save_state(state):
-    with open(STATE_FILE, "w", encoding="utf-8") as file:
-        json.dump(state, file, ensure_ascii=False, indent=2)
-
-
-def money(value, quote):
-    if quote == "RLS":
-        return f"{value / 10:,.0f} تومان"
-    return f"{value:,.2f} تتر"
-
-
-def display_price(value, quote):
-    if quote == "RLS":
-        return f"{value / 10:,.0f} تومان"
-    return f"{value:,.6f} تتر"
-
-
-def display_indicator(value, quote):
-    return value / 10 if quote == "RLS" else value
-
-
-def volume_bar(current_turnover, average_turnover, height=8):
-    if average_turnover <= 0 or current_turnover < 0:
-        return "\n".join(["⬜"] * height), 0.0
-
-    ratio = current_turnover / average_turnover
-    filled = max(
-        0,
-        min(height, round(height * ratio / VOLUME_MULTIPLIER))
-    )
-
-    cells = [
-        "🟦" if row < filled else "⬜"
-        for row in range(height)
-    ]
-
-    cells.reverse()
-    return "\n".join(cells), ratio
-
-
-# -------------------- Indicators --------------------
+# ==================================================
+# INDICATORS
+# ==================================================
 
 def ema(values, period):
     if len(values) < period:
@@ -156,117 +145,141 @@ def ema(values, period):
 
     return result
 
-
 def rsi(values, period=14):
     if len(values) < period + 1:
         return None
 
     changes = [
-        values[index] - values[index - 1]
-        for index in range(1, len(values))
+        values[i] - values[i - 1]
+        for i in range(1, len(values))
     ]
 
-    gains = [max(change, 0) for change in changes[-period:]]
-    losses = [max(-change, 0) for change in changes[-period:]]
+    gains = [max(x, 0) for x in changes]
+    losses = [max(-x, 0) for x in changes]
 
-    average_gain = sum(gains) / period
-    average_loss = sum(losses) / period
+    avg_gain = sum(gains[-period:]) / period
+    avg_loss = sum(losses[-period:]) / period
 
-    if average_loss == 0:
+    if avg_loss == 0:
         return 100.0
 
-    if average_gain == 0:
+    if avg_gain == 0:
         return 0.0
 
-    relative_strength = average_gain / average_loss
-    return 100 - (100 / (1 + relative_strength))
+    rs = avg_gain / avg_loss
+    return 100 - (100 / (1 + rs))
 
+def macd(values):
+    if len(values) < 35:
+        return None
+
+    fast = ema(values, 12)
+    slow = ema(values, 26)
+
+    if fast is None or slow is None:
+        return None
+
+    macd_line = fast - slow
+
+    # Calculate historical MACD values for signal line.
+    macd_values = []
+
+    for i in range(26, len(values) + 1):
+        part = values[:i]
+        macd_values.append(ema(part, 12) - ema(part, 26))
+
+    signal_line = ema(macd_values, 9)
+
+    if signal_line is None:
+        return None
+
+    return macd_line, signal_line, macd_line - signal_line
 
 def atr(highs, lows, closes, period=14):
     if len(closes) < period + 1:
         return None
 
-    true_ranges = []
+    ranges = []
 
-    for index in range(1, len(closes)):
-        true_ranges.append(max(
-            highs[index] - lows[index],
-            abs(highs[index] - closes[index - 1]),
-            abs(lows[index] - closes[index - 1])
+    for i in range(1, len(closes)):
+        ranges.append(max(
+            highs[i] - lows[i],
+            abs(highs[i] - closes[i - 1]),
+            abs(lows[i] - closes[i - 1]),
         ))
 
-    return sum(true_ranges[-period:]) / period
+    return sum(ranges[-period:]) / period
 
+# ==================================================
+# MARKET DATA
+# ==================================================
 
-# -------------------- Ichimoku --------------------
+def get_candles(symbol, resolution):
+    params = urllib.parse.urlencode({
+        "symbol": symbol,
+        "resolution": resolution,
+        "to": int(time.time()),
+        "countback": CANDLE_COUNT,
+    })
 
-def ichimoku_confirmation(highs, lows, closes, index):
-    cloud_source_index = index - 26
-    chikou_reference_index = index - 26
-
-    if cloud_source_index < 51 or chikou_reference_index < 0:
-        return None
-
-    def midpoint(end_index, period):
-        start = end_index - period + 1
-
-        if start < 0:
-            return None
-
-        highest = max(highs[start:end_index + 1])
-        lowest = min(lows[start:end_index + 1])
-
-        return (highest + lowest) / 2
-
-    tenkan = midpoint(cloud_source_index, 9)
-    kijun = midpoint(cloud_source_index, 26)
-    span_b = midpoint(cloud_source_index, 52)
-
-    if tenkan is None or kijun is None or span_b is None:
-        return None
-
-    span_a = (tenkan + kijun) / 2
-    cloud_top = max(span_a, span_b)
-    cloud_bottom = min(span_a, span_b)
-
-    bullish = (
-        closes[index] > cloud_top
-        and tenkan > kijun
-        and closes[index] > closes[chikou_reference_index]
+    data = get_json(
+        NOBITEX + "/market/udf/history?" + params
     )
 
-    bearish = (
-        closes[index] < cloud_bottom
-        and tenkan < kijun
-        and closes[index] < closes[chikou_reference_index]
-    )
+    if data.get("s") != "ok":
+        return None
 
-    return bullish, bearish
+    keys = ("t", "o", "h", "l", "c", "v")
+    arrays = [data.get(key, []) for key in keys]
 
+    count = min(map(len, arrays))
 
-# -------------------- Crypto scanner --------------------
+    if count < MIN_CANDLE_COUNT:
+        return None
 
-def scan_crypto(state):
-    print("Starting full Nobitex market scan")
+    # Ignore the currently forming candle.
+    count -= 1
 
-    stats_data = get_json(NOBITEX + "/market/stats")
+    if count < MIN_CANDLE_COUNT:
+        return None
 
-    if stats_data.get("status") != "ok":
+    result = {
+        "times": [int(x) for x in arrays[0][:count]],
+        "opens": [float(x) for x in arrays[1][:count]],
+        "highs": [float(x) for x in arrays[2][:count]],
+        "lows": [float(x) for x in arrays[3][:count]],
+        "closes": [float(x) for x in arrays[4][:count]],
+        "volumes": [float(x) for x in arrays[5][:count]],
+    }
+
+    if any(
+        not all(
+            value > 0
+            for value in result[key]
+        )
+        for key in ("opens", "highs", "lows", "closes")
+    ):
+        return None
+
+    return result
+
+def get_markets():
+    data = get_json(NOBITEX + "/market/stats")
+
+    if data.get("status") != "ok":
         raise RuntimeError("Nobitex market stats unavailable")
 
-    markets = stats_data.get("stats", {})
+    markets = data.get("stats", {})
+    usdt = markets.get("usdt-rls")
 
-    usdt_market = markets.get("usdt-rls")
+    if not usdt:
+        raise RuntimeError("USDT/RLS price unavailable")
 
-    if not usdt_market:
-        raise RuntimeError("USDT/RLS price not found")
-
-    usdt_price = float(usdt_market.get("latest", 0))
+    usdt_price = float(usdt.get("latest", 0))
 
     if usdt_price <= 0:
         raise RuntimeError("Invalid USDT price")
 
-    # Collect all available RLS and USDT markets.
     candidates = []
 
     for pair, item in markets.items():
@@ -274,470 +287,373 @@ def scan_crypto(state):
             continue
 
         try:
+            if item.get("isClosed") is True:
+                continue
+
             latest = float(item.get("latest", 0))
             turnover = float(item.get("volumeDst", 0))
 
-            if latest > 0:
-                candidates.append((turnover, pair))
+            if latest <= 0 or turnover <= 0:
+                continue
 
-        except (TypeError, ValueError):
-            continue
+            quote = pair.split("-")[-1]
 
-    # Sorting changes order only; it does not limit the count.
-    candidates.sort(reverse=True)
+            if quote == "rls":
+                turnover_usdt = turnover / usdt_price
+            else:
+                turnover_usdt = turnover
 
-    print(f"Found {len(candidates)} markets to check")
+            if turnover_usdt < MIN_TURNOVER_USDT:
+                continue
 
-    checked = 0
-    early_alerts = 0
-    confirmed_alerts = 0
-    failed_markets = 0
-    skipped_markets = 0
+            coin = pair.split("-")[0].upper()
+            symbol = coin + ("IRT" if quote == "rls" else "USDT")
 
-    for _, pair in candidates:
-        coin, quote = pair.split("-")
-        coin = coin.upper()
-        quote = quote.upper()
-
-        symbol = coin + ("IRT" if quote == "RLS" else "USDT")
-
-        try:
-            # Get candles.
-            time.sleep(REQUEST_DELAY)
-
-            now = int(time.time())
-
-            query = urllib.parse.urlencode({
+            candidates.append({
+                "pair": pair,
+                "coin": coin,
                 "symbol": symbol,
-                "resolution": CANDLE_MINUTES,
-                "to": now,
-                "countback": 120
+                "quote": quote.upper(),
+                "turnover": turnover_usdt,
             })
 
-            candles = get_json(
-                NOBITEX + "/market/udf/history?" + query
+        except (ValueError, TypeError, IndexError):
+            continue
+
+    candidates.sort(
+        key=lambda x: x["turnover"],
+        reverse=True
+    )
+
+    return candidates, usdt_price
+
+# ==================================================
+# TECHNICAL ANALYSIS
+# ==================================================
+
+def analyze_timeframe(symbol, resolution):
+    candles = get_candles(symbol, resolution)
+
+    if not candles:
+        return None
+
+    closes = candles["closes"]
+    highs = candles["highs"]
+    lows = candles["lows"]
+    times = candles["times"]
+
+    last = closes[-1]
+
+    ema9 = ema(closes, 9)
+    ema21 = ema(closes, 21)
+    rsi14 = rsi(closes, 14)
+    macd_result = macd(closes)
+    atr14 = atr(highs, lows, closes)
+
+    if any(x is None for x in (
+        ema9, ema21, rsi14, macd_result, atr14
+    )):
+        return None
+
+    if atr14 <= 0 or last <= 0:
+        return None
+
+    macd_line, signal_line, histogram = macd_result
+
+    # Each condition contributes one point.
+    buy_score = 0
+    sell_score = 0
+
+    if ema9 > ema21:
+        buy_score += 1
+    elif ema9 < ema21:
+        sell_score += 1
+
+    if last > ema21:
+        buy_score += 1
+    elif last < ema21:
+        sell_score += 1
+
+    if histogram > 0:
+        buy_score += 1
+    elif histogram < 0:
+        sell_score += 1
+
+    if 50 <= rsi14 <= 70:
+        buy_score += 1
+    elif 30 <= rsi14 <= 50:
+        sell_score += 1
+
+    # Local support and resistance from completed candles.
+    support = min(lows[-30:])
+    resistance = max(highs[-30:])
+
+    return {
+        "time": times[-1],
+        "close": last,
+        "ema9": ema9,
+        "ema21": ema21,
+        "rsi": rsi14,
+        "macd": histogram,
+        "atr": atr14,
+        "support": support,
+        "resistance": resistance,
+        "buy_score": buy_score,
+        "sell_score": sell_score,
+    }
+
+def analyze_group(symbol, timeframes):
+    results = {}
+
+    for resolution, label in timeframes.items():
+        try:
+            result = analyze_timeframe(symbol, resolution)
+
+            if result is None:
+                return None
+
+            results[resolution] = {
+                "label": label,
+                **result,
+            }
+
+        except Exception as error:
+            print(
+                f"Timeframe failed: {symbol} "
+                f"{resolution}: {error}"
             )
+            return None
 
-            if candles.get("s") != "ok":
-                skipped_markets += 1
-                continue
+    buy_votes = sum(
+        1 for item in results.values()
+        if item["buy_score"] >= 3
+        and item["buy_score"] > item["sell_score"]
+    )
 
-            arrays = [
-                candles.get(key, [])
-                for key in ("t", "o", "h", "l", "c", "v")
-            ]
+    sell_votes = sum(
+        1 for item in results.values()
+        if item["sell_score"] >= 3
+        and item["sell_score"] > item["buy_score"]
+    )
 
-            if min(map(len, arrays)) < 80:
-                skipped_markets += 1
-                continue
+    if buy_votes >= 2 and sell_votes == 0:
+        direction = "BUY"
+    elif sell_votes >= 2 and buy_votes == 0:
+        direction = "SELL"
+    else:
+        direction = "NONE"
 
-            # Ignore the currently forming candle.
-            count = min(map(len, arrays)) - 1
+    return {
+        "direction": direction,
+        "buy_votes": buy_votes,
+        "sell_votes": sell_votes,
+        "results": results,
+    }
 
-            times = [int(value) for value in arrays[0][:count]]
-            opens = [float(value) for value in arrays[1][:count]]
-            highs = [float(value) for value in arrays[2][:count]]
-            lows = [float(value) for value in arrays[3][:count]]
-            closes = [float(value) for value in arrays[4][:count]]
-            volumes = [float(value) for value in arrays[5][:count]]
+# ==================================================
+# MESSAGE
+# ==================================================
 
-            confirm_i = len(closes) - 1
-            signal_i = confirm_i - 1
+def display_price(value, quote):
+    if quote == "RLS":
+        return f"{value / 10:,.0f} تومان"
 
-            if signal_i < 78:
-                skipped_markets += 1
-                continue
+    return f"{value:,.6f} تتر"
 
-            if times[confirm_i] - times[signal_i] != 300:
-                skipped_markets += 1
+def build_message(market, group, title):
+    direction = group["direction"]
+    results = group["results"]
+
+    # Use the smallest timeframe as the reference for short-term,
+    # and the 1-hour timeframe as the reference for medium-term.
+    primary_key = "5" if title == "کوتاه‌مدت" else "60"
+    primary = results[primary_key]
+
+    entry = primary["close"]
+    atr_value = primary["atr"]
+
+    if direction == "BUY":
+        label = "🟢 خرید احتمالی؛ تأیید چند تایم‌فریم"
+        stop = entry - STOP_ATR * atr_value
+        targets = [
+            entry + factor * atr_value
+            for factor in TARGET_ATR
+        ]
+    else:
+        label = "🔴 فروش احتمالی؛ تأیید چند تایم‌فریم"
+        stop = entry + STOP_ATR * atr_value
+        targets = [
+            entry - factor * atr_value
+            for factor in TARGET_ATR
+        ]
+
+    lines = [
+        f"🚨 نبض کریپتو | {market['coin']}",
+        f"📊 سبک تحلیل: {title}",
+        "",
+        f"📌 نتیجه: {label}",
+        f"💰 قیمت مرجع: {display_price(entry, market['quote'])}",
+        "",
+        "📈 بررسی تایم‌فریم‌ها:",
+    ]
+
+    for resolution, item in results.items():
+        score = (
+            item["buy_score"]
+            if direction == "BUY"
+            else item["sell_score"]
+        )
+
+        lines.append(
+            f"• {item['label']}: امتیاز {score}/4 | "
+            f"RSI {item['rsi']:.1f}"
+        )
+
+    lines.extend([
+        "",
+        f"📍 حمایت تقریبی: {display_price(primary['support'], market['quote'])}",
+        f"📍 مقاومت تقریبی: {display_price(primary['resistance'], market['quote'])}",
+        "",
+        f"🎯 هدف اول: {display_price(targets[0], market['quote'])}",
+        f"🎯 هدف دوم: {display_price(targets[1], market['quote'])}",
+        f"🎯 هدف سوم: {display_price(targets[2], market['quote'])}",
+        f"🛑 حد ضرر تحلیلی: {display_price(stop, market['quote'])}",
+        "",
+        f"🕒 زمان ایران: {iran_time()}",
+        "",
+        "⚠️ این پیام تحلیل است، نه دستور معامله.",
+        "⚠️ اهداف و حد ضرر تضمین اجرا یا سود نیستند.",
+        "⚠️ اندازه موقعیت باید با سرمایه و ریسک مجاز شما تعیین شود.",
+    ])
+
+    return "\n".join(lines)
+
+# ==================================================
+# SCAN
+# ==================================================
+
+def scan(state):
+    markets, usdt_price = get_markets()
+
+    total = len(markets)
+
+    if total == 0:
+        print("No eligible active markets found.")
+        return
+
+    cursor = int(state.get("market_cursor", 0)) % total
+
+    selected = []
+
+    for i in range(min(MARKETS_PER_RUN, total)):
+        selected.append(markets[(cursor + i) % total])
+
+    next_cursor = (cursor + len(selected)) % total
+
+    print(f"Eligible markets: {total}")
+    print(f"Markets in this run: {len(selected)}")
+    print(f"Starting market index: {cursor}")
+
+    checked = 0
+    failed = 0
+    alerts = 0
+
+    for market in selected:
+        coin = market["coin"]
+        symbol = market["symbol"]
+
+        print(f"Analyzing {symbol}")
+
+        try:
+            short = analyze_group(symbol, SHORT_TFS)
+            medium = analyze_group(symbol, MEDIUM_TFS)
+
+            if short is None or medium is None:
+                failed += 1
+                print(f"Insufficient candle data: {symbol}")
                 continue
 
             checked += 1
 
-            setup_highs = highs[:signal_i + 1]
-            setup_lows = lows[:signal_i + 1]
-            setup_closes = closes[:signal_i + 1]
-            setup_volumes = volumes[:signal_i + 1]
-
-            setup_open = opens[signal_i]
-            setup_close = closes[signal_i]
-            confirm_open = opens[confirm_i]
-            confirm_close = closes[confirm_i]
-
-            if min(
-                setup_open,
-                setup_close,
-                confirm_open,
-                confirm_close
-            ) <= 0:
+            # Conflicting short and medium directions:
+            # do not send a buy or sell alert.
+            if (
+                short["direction"] != "NONE"
+                and medium["direction"] != "NONE"
+                and short["direction"] != medium["direction"]
+            ):
+                print(f"Conflicting timeframes: {symbol}")
                 continue
 
-            setup_change = (
-                (setup_close - setup_open) / setup_open * 100
-            )
-
-            setup_range = (
-                setup_highs[signal_i] - setup_lows[signal_i]
-            )
-
-            close_position = (
-                (setup_close - setup_lows[signal_i]) / setup_range
-                if setup_range > 0 else 0.5
-            )
-
-            ema9 = ema(setup_closes, 9)
-            ema21 = ema(setup_closes, 21)
-            rsi14 = rsi(setup_closes, 14)
-            atr14 = atr(setup_highs, setup_lows, setup_closes, 14)
-
-            if any(value is None for value in (
-                ema9, ema21, rsi14, atr14
-            )):
-                continue
-
-            if atr14 <= 0:
-                continue
-
-            # Previous 20 candle turnover average.
-            prior_turnovers = [
-                setup_volumes[i] * setup_closes[i]
-                for i in range(max(0, signal_i - 20), signal_i)
+            groups = [
+                ("کوتاه‌مدت", short, "short"),
+                ("میان‌مدت", medium, "medium"),
             ]
 
-            average_turnover = (
-                sum(prior_turnovers) / len(prior_turnovers)
-                if prior_turnovers else 0
-            )
-
-            current_turnover = (
-                setup_volumes[signal_i] * setup_close
-            )
-
-            minimum_turnover = (
-                VOLUME_USD_MIN * usdt_price
-                if quote == "RLS"
-                else VOLUME_USD_MIN
-            )
-
-            suspicious_volume = (
-                average_turnover > 0
-                and current_turnover >= minimum_turnover
-                and current_turnover >= (
-                    VOLUME_MULTIPLIER * average_turnover
-                )
-            )
-
-            # Recent trades sample.
-            time.sleep(REQUEST_DELAY)
-
-            trade_data = get_json(
-                NOBITEX + f"/v2/trades/{symbol}"
-            )
-
-            trades = trade_data.get("trades", [])[:60]
-
-            buy_value = 0.0
-            sell_value = 0.0
-
-            for trade in trades:
-                try:
-                    value = (
-                        float(trade["price"]) *
-                        float(trade["volume"])
-                    )
-
-                    trade_type = str(
-                        trade.get("type", "")
-                    ).lower()
-
-                    if trade_type == "buy":
-                        buy_value += value
-                    elif trade_type == "sell":
-                        sell_value += value
-
-                except (KeyError, TypeError, ValueError):
+            for title, group, key in groups:
+                if group["direction"] == "NONE":
                     continue
 
-            total_trade_value = buy_value + sell_value
+                primary_key = "5" if key == "short" else "60"
+                candle_time = group["results"][primary_key]["time"]
 
-            if total_trade_value <= 0:
-                skipped_markets += 1
-                continue
+                state_key = f"alert_{symbol}_{key}"
 
-            buy_pct = buy_value / total_trade_value * 100
-            sell_pct = sell_value / total_trade_value * 100
+                if state.get(state_key) == candle_time:
+                    continue
 
-            # -------------------- Early warning --------------------
+                message = build_message(market, group, title)
 
-            early_prior_turnovers = [
-                volumes[i] * closes[i]
-                for i in range(max(0, confirm_i - 20), confirm_i)
-            ]
+                send_telegram(message)
 
-            early_average_turnover = (
-                sum(early_prior_turnovers) /
-                len(early_prior_turnovers)
-                if early_prior_turnovers else 0.0
-            )
+                state[state_key] = candle_time
+                save_state(state)
 
-            early_turnover = volumes[confirm_i] * confirm_close
-
-            early_ratio = (
-                early_turnover / early_average_turnover
-                if early_average_turnover > 0 else 0.0
-            )
-
-            early_change = (
-                (confirm_close - confirm_open) / confirm_open * 100
-            )
-
-            early_range = highs[confirm_i] - lows[confirm_i]
-
-            early_close_position = (
-                (confirm_close - lows[confirm_i]) / early_range
-                if early_range > 0 else 0.5
-            )
-
-            early_ema9 = ema(closes[:confirm_i + 1], 9)
-            early_rsi = rsi(closes[:confirm_i + 1], 14)
-
-            early_volume_ok = (
-                early_average_turnover > 0
-                and early_turnover >= minimum_turnover
-                and early_ratio >= 2.0
-            )
-
-            early_momentum_ok = (
-                early_rsi is not None
-                and 48 <= early_rsi <= 68
-                and -0.2 <= early_change <= 2.5
-            )
-
-            early_price_ok = (
-                early_close_position >= 0.65
-                and early_ema9 is not None
-                and confirm_close >= early_ema9
-                and abs(confirm_close - early_ema9) / atr14 <= 0.8
-            )
-
-            early_buy_pressure_ok = buy_pct >= 60
-
-            if all((
-                early_volume_ok,
-                early_momentum_ok,
-                early_price_ok,
-                early_buy_pressure_ok
-            )):
-                early_state_key = f"last_prepump_watch_{symbol}"
-                early_candle_time = times[confirm_i]
-
-                if state.get(early_state_key) != early_candle_time:
-                    early_message = (
-                        f"🟡 شکار پامپ | هشدار زودهنگام {coin}\n\n"
-                        f"💰 قیمت فعلی: {display_price(confirm_close, quote)}\n"
-                        f"📦 حجم: {early_ratio:.2f} برابر میانگین ۲۰ کندل\n"
-                        f"💵 گردش مالی: {money(early_turnover, quote)}\n"
-                        f"🟩 فشار خرید: {buy_pct:.1f}%\n"
-                        f"📈 تغییر کندل: {early_change:+.2f}%\n"
-                        f"⚖️ RSI14: {early_rsi:.1f}\n"
-                        f"📍 جایگاه بسته‌شدن کندل: "
-                        f"{early_close_position * 100:.0f}%\n\n"
-                        "🔎 نشانه‌های اولیه افزایش فعالیت دیده شده است.\n"
-                        "⏳ این هشدار هنوز سیگنال خرید تأییدشده نیست.\n"
-                        "⚠️ احتمال حرکت است، نه پیش‌بینی قطعی پامپ.\n"
-                        f"🕒 زمان ایران: {iran_time()}"
-                    )
-
-                    send(early_message)
-
-                    state[early_state_key] = early_candle_time
-                    save_state(state)
-                    early_alerts += 1
-
-                    print(f"Early alert sent: {symbol}")
-                    time.sleep(REQUEST_DELAY)
-
-            # -------------------- Confirmed signal filters --------------------
-
-            buy_trend = ema9 > ema21 and setup_close > ema9
-            sell_trend = ema9 < ema21 and setup_close < ema9
-
-            buy_momentum = 50 <= rsi14 <= 70 and setup_change > 0
-            sell_momentum = 30 <= rsi14 <= 50 and setup_change < 0
-
-            buy_flow = suspicious_volume and buy_pct >= 65
-            sell_flow = suspicious_volume and sell_pct >= 65
-
-            buy_next_candle = (
-                confirm_close > confirm_open
-                and confirm_close > setup_close
-            )
-
-            sell_next_candle = (
-                confirm_close < confirm_open
-                and confirm_close < setup_close
-            )
-
-            distance_atr = abs(confirm_close - ema9) / atr14
-            price_not_extended = distance_atr <= 0.5
-
-            ichi = ichimoku_confirmation(
-                setup_highs,
-                setup_lows,
-                setup_closes,
-                signal_i
-            )
-
-            if ichi is None:
-                continue
-
-            ichi_buy, ichi_sell = ichi
-
-            buy_all = all((
-                buy_trend,
-                buy_momentum,
-                buy_flow,
-                buy_next_candle,
-                price_not_extended,
-                ichi_buy
-            ))
-
-            sell_all = all((
-                sell_trend,
-                sell_momentum,
-                sell_flow,
-                sell_next_candle,
-                price_not_extended,
-                ichi_sell
-            ))
-
-            if not buy_all and not sell_all:
-                continue
-
-            if buy_all and not sell_all:
-                direction = "buy"
-                signal = "🟢 خرید؛ فیلترهای اصلی تأیید شدند"
-                flow_location = (
-                    "🟢 فشار خرید غالب است"
-                    if close_position > 0.33
-                    else "🟢 فشار خرید غالب؛ بسته‌شدن نزدیک کف کندل"
-                )
-
-            elif sell_all and not buy_all:
-                direction = "sell"
-                signal = "🔴 فروش؛ فیلترهای اصلی تأیید شدند"
-                flow_location = (
-                    "🔴 فشار فروش غالب است"
-                    if close_position < 0.67
-                    else "🔴 فشار فروش غالب؛ بسته‌شدن نزدیک سقف کندل"
-                )
-
-            else:
-                continue
-
-            # -------------------- Targets and stop loss --------------------
-
-            entry = confirm_close
-
-            if direction == "buy":
-                stop = entry - 1.5 * atr14
-                target1 = entry + 1.5 * atr14
-                target2 = entry + 3.0 * atr14
-                target3 = entry + 4.5 * atr14
-            else:
-                stop = entry + 1.5 * atr14
-                target1 = entry - 1.5 * atr14
-                target2 = entry - 3.0 * atr14
-                target3 = entry - 4.5 * atr14
-
-            stop_pct = (stop - entry) / entry * 100
-            target1_pct = (target1 - entry) / entry * 100
-            target2_pct = (target2 - entry) / entry * 100
-            target3_pct = (target3 - entry) / entry * 100
-
-            # -------------------- Duplicate protection --------------------
-
-            alert_state_key = f"last_strict_alert_{symbol}"
-            confirmed_candle_time = times[confirm_i]
-
-            if state.get(alert_state_key) == confirmed_candle_time:
-                continue
-
-            message = (
-                f"🚨 سیگنال نهایی نوبیتکس | {coin}\n\n"
-                f"📌 نتیجه: {signal}\n"
-                f"💰 قیمت مرجع: {display_price(entry, quote)}\n"
-                f"📊 تغییر کندل سیگنال: {setup_change:+.2f}%\n"
-                f"📈 EMA9: {display_indicator(ema9, quote):,.4f} | "
-                f"EMA21: {display_indicator(ema21, quote):,.4f}\n"
-                f"⚖️ RSI14: {rsi14:.1f}\n"
-                f"☁️ ایچیموکو: تأیید شد\n"
-                f"📦 نمودار عمودی حجم:\n"
-                f"{volume_bar(current_turnover, average_turnover)[0]}\n"
-                f"⚪ میانگین گردش مالی ۲۰ کندل: "
-                f"{money(average_turnover, quote)}\n"
-                f"🔵 گردش مالی کندل سیگنال: "
-                f"{money(current_turnover, quote)}\n"
-                f"📈 حجم: {current_turnover / average_turnover:.2f} برابر میانگین\n"
-                f"📊 قدرت خرید: {buy_pct:.1f}% | "
-                f"قدرت فروش: {sell_pct:.1f}%\n"
-                f"{flow_location}\n"
-                f"📍 جایگاه بسته‌شدن کندل: "
-                f"{close_position * 100:.0f}%\n"
-                f"🕯️ کندل بعدی: تأیید شد\n"
-                f"📏 فاصله از EMA9: {distance_atr:.2f} ATR\n\n"
-                f"🎯 هدف اول: {display_price(target1, quote)} "
-                f"({target1_pct:+.2f}%)\n"
-                f"🎯 هدف دوم: {display_price(target2, quote)} "
-                f"({target2_pct:+.2f}%)\n"
-                f"🎯 هدف سوم: {display_price(target3, quote)} "
-                f"({target3_pct:+.2f}%)\n"
-                f"🛑 حد ضرر: {display_price(stop, quote)} "
-                f"({stop_pct:+.2f}%)\n\n"
-                "⚠️ هشدار تحلیلی است؛ تضمین سود یا دستور معامله نیست.\n"
-                "⚠️ فشار خریدوفروش بر اساس نمونه محدود معاملات اخیر است.\n"
-                f"🕒 زمان ایران: {iran_time()}"
-            )
-
-            send(message)
-
-            state[alert_state_key] = confirmed_candle_time
-            save_state(state)
-            confirmed_alerts += 1
-
-            print(f"Confirmed alert sent: {symbol}")
-            time.sleep(REQUEST_DELAY)
+                alerts += 1
+                print(f"Alert sent: {symbol} {title}")
 
         except Exception as error:
-            failed_markets += 1
-            print(f"Market {symbol} failed: {error}")
-            continue
+            failed += 1
+            print(f"Market error {symbol}: {error}")
+
+        # Save progress after each market.
+        state["market_cursor"] = (
+            (markets.index(market) + 1) % total
+        )
+        save_state(state)
+
+    state["market_cursor"] = next_cursor
+    state["last_scan_time"] = int(time.time())
+    state["last_market_total"] = total
+    save_state(state)
 
     print("--------------------------------")
-    print("FULL MARKET SCAN FINISHED")
-    print(f"Markets found: {len(candidates)}")
-    print(f"Markets with usable candles: {checked}")
-    print(f"Markets skipped: {skipped_markets}")
-    print(f"Early alerts sent: {early_alerts}")
-    print(f"Confirmed alerts sent: {confirmed_alerts}")
-    print(f"Markets with errors: {failed_markets}")
-    print("--------------------------------")
+    print(f"Total eligible markets: {total}")
+    print(f"Markets checked successfully: {checked}")
+    print(f"Markets failed: {failed}")
+    print(f"Alerts sent: {alerts}")
+    print(f"Next scan cursor: {next_cursor}")
+    print("Scan finished.")
 
-
-# -------------------- Main --------------------
+# ==================================================
+# MAIN
+# ==================================================
 
 def main():
-    print("Scanner started")
+    print("Nobitex Crypto Advisor started")
+    print("Short-term + Medium-term")
+    print("Automatic trading is disabled.")
+
     state = load_state()
 
     try:
-        scan_crypto(state)
+        scan(state)
+
     except Exception as error:
-        print(f"Scanner failed: {error}")
+        print(f"Scanner stopped: {error}")
+        raise
 
-    save_state(state)
-    print("Scanner finished")
-
+    print("Nobitex Crypto Advisor finished")
 
 if __name__ == "__main__":
     main()
