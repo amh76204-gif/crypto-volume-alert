@@ -1,559 +1,14 @@
-
-import os
-import json
-import time
-import urllib.request
-import urllib.parse
-from datetime import datetime
-from zoneinfo import ZoneInfo
-
-# ================= SETTINGS =================
-
-NOBITEX = "https://apiv2.nobitex.ir"
-STATE_FILE = "state.json"
-
-TELEGRAM_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
-TELEGRAM_CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
-
-IRAN = ZoneInfo("Asia/Tehran")
-
-TIMEFRAME = "5"
-CANDLE_COUNT = 100
-TOP_MARKETS = 20
-REQUEST_DELAY = 1.05
-
-VOLUME_SPIKE = 2.0
-PUMP_CHANGE = 2.5
-MIN_TURNOVER_USDT = 50000
-
-PIVOT_LEFT = 2
-PIVOT_RIGHT = 2
-PIVOT_LOOKBACK = 20
-
-MIN_VOLUME_RATIO = 1.0
-MIN_BUY_PRESSURE = 60
-MIN_SELL_PRESSURE = 60
-
-MAX_BUY_DISTANCE = 1.5
-MAX_SELL_DISTANCE = 1.5
-
-BUY_RSI_MIN = 35
-BUY_RSI_MAX = 60
-SELL_RSI_MIN = 50
-SELL_RSI_MAX = 75
-
-# اهداف پله‌ای
-TARGET_1 = 2.0
-TARGET_2 = 4.0
-TARGET_3 = 6.0
-
-# تنظیمات هشدار زودهنگام پامپ و دامپ
-PRE_VOLUME_MIN = 1.3
-PRE_VOLUME_HIGH = 1.6
-PRE_VOLUME_CONFIRMED = 2.0
-
-PRE_PRESSURE_MIN = 55
-PRE_PRESSURE_HIGH = 62
-PRE_PRESSURE_CONFIRMED = 65
-
-# ==============================================
-
-
-def get_json(url, timeout=20):
-    req = urllib.request.Request(
-        url, headers={"User-Agent": "Mozilla/5.0"}
-    )
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode("utf-8"))
-
-
-def send_telegram(message):
-    url = (
-        "https://api.telegram.org/bot"
-        + TELEGRAM_TOKEN
-        + "/sendMessage"
-    )
-
-    data = urllib.parse.urlencode({
-        "chat_id": TELEGRAM_CHAT_ID,
-        "text": message
-    }).encode("utf-8")
-
-    try:
-        req = urllib.request.Request(url, data=data)
-        with urllib.request.urlopen(req, timeout=25) as r:
-            return json.loads(
-                r.read().decode("utf-8")
-            ).get("ok", False)
-    except Exception as e:
-        print("Telegram error:", e)
-        return False
-
-
-def load_state():
-    try:
-        with open(STATE_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        return {}
-
-
-def save_state(state):
-    with open(STATE_FILE, "w", encoding="utf-8") as f:
-        json.dump(state, f, ensure_ascii=False, indent=2)
-
-
-def number(value, default=0):
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return default
-
-
-def fmt_price(value):
-    if value >= 1000:
-        return f"{value:,.0f}"
-    if value >= 1:
-        return f"{value:.4f}"
-    return f"{value:.8f}".rstrip("0").rstrip(".")
-
-
-def fmt_money(value):
-    return f"{value:,.2f} USDT"
-
-
-def get_markets():
-    data = get_json(NOBITEX + "/market/stats?dstCurrency=usdt")
-
-    if data.get("status") != "ok":
-        print("Market API status:", data.get("status"))
-        return []
-
-    markets = []
-
-    for key, item in data.get("stats", {}).items():
-        if not isinstance(item, dict) or not key.endswith("-usdt"):
-            continue
-
-        turnover = number(item.get("volumeDst"))
-        price = number(item.get("latest"))
-
-        if price <= 0 or turnover < MIN_TURNOVER_USDT:
-            continue
-
-        base = key.split("-")[0].upper()
-
-        markets.append({
-            "key": key,
-            "symbol": base + "USDT",
-            "name": base,
-            "price": price,
-            "change": number(item.get("dayChange")),
-            "turnover": turnover
-        })
-
-    markets.sort(key=lambda x: x["turnover"], reverse=True)
-    return markets[:TOP_MARKETS]
-
-
-def get_candles(symbol):
-    params = urllib.parse.urlencode({
-        "symbol": symbol,
-        "resolution": TIMEFRAME,
-        "countback": CANDLE_COUNT,
-        "to": int(time.time())
-    })
-
-    data = get_json(
-        NOBITEX + "/market/udf/history?" + params
-    )
-
-    if data.get("s") != "ok":
-        print("Candle API error:", symbol, data.get("s"))
-        return []
-
-    arrays = [
-        data.get("t", []),
-        data.get("o", []),
-        data.get("h", []),
-        data.get("l", []),
-        data.get("c", []),
-        data.get("v", [])
-    ]
-
-    if not all(arrays):
-        return []
-
-    length = min(len(a) for a in arrays)
-    candles = []
-
-    for i in range(length):
-        c = {
-            "time": int(arrays[0][i]),
-            "open": number(arrays[1][i]),
-            "high": number(arrays[2][i]),
-            "low": number(arrays[3][i]),
-            "close": number(arrays[4][i]),
-            "volume": number(arrays[5][i])
-        }
-
-        if c["close"] > 0 and c["volume"] >= 0:
-            candles.append(c)
-
-    candles.sort(key=lambda x: x["time"])
-
-    # حذف کندل در حال تشکیل
-    if candles:
-        candles = candles[:-1]
-
-    return candles
-
-
-def get_recent_trades(symbol):
-    try:
-        data = get_json(NOBITEX + "/v2/trades/" + symbol)
-
-        if data.get("status") != "ok":
-            return []
-
-        return data.get("trades", [])
-
-    except Exception as e:
-        print("Trades error:", symbol, e)
-        return []
-
-
-def trade_pressure(trades):
-    buy_value = 0.0
-    sell_value = 0.0
-
-    for trade in trades:
-        price = number(trade.get("price"))
-        volume = number(trade.get("volume"))
-        value = price * volume
-
-        if trade.get("type") == "buy":
-            buy_value += value
-        elif trade.get("type") == "sell":
-            sell_value += value
-
-    total = buy_value + sell_value
-
-    if total <= 0:
-        return 0, 0, 0, 0, 0
-
-    return (
-        buy_value / total * 100,
-        sell_value / total * 100,
-        buy_value,
-        sell_value,
-        buy_value - sell_value
-    )
-
-
-def volume_analysis(candles):
-    if len(candles) < 25:
-        return 0, 0
-
-    previous = candles[-21:-1]
-    current = candles[-1]
-
-    avg = sum(c["volume"] for c in previous) / len(previous)
-
-    if avg <= 0:
-        return 0, 0
-
-    ratio = current["volume"] / avg
-    previous_close = candles[-2]["close"]
-
-    change = 0
-    if previous_close > 0:
-        change = (
-            (current["close"] - previous_close) / previous_close
-        ) * 100
-
-    return ratio, change
-
-
-def find_latest_pivot(candles):
-    if len(candles) < 30:
-        return None
-
-    current = candles[-1]
-
-    start = max(
-        PIVOT_LEFT,
-        len(candles) - PIVOT_LOOKBACK - PIVOT_RIGHT
-    )
-
-    end = len(candles) - PIVOT_RIGHT
-
-    for i in range(end - 1, start - 1, -1):
-        left = candles[i - PIVOT_LEFT:i]
-        right = candles[i + 1:i + 1 + PIVOT_RIGHT]
-
-        low = candles[i]["low"]
-        high = candles[i]["high"]
-
-        is_low = all(low < c["low"] for c in left + right)
-        is_high = all(high > c["high"] for c in left + right)
-
-        if is_low and low > 0:
-            rise = ((current["close"] - low) / low) * 100
-
-            if (
-                0.35 <= rise <= MAX_BUY_DISTANCE
-                and current["close"] > current["open"]
-            ):
-                return {
-                    "side": "BUY",
-                    "price": low,
-                    "time": candles[i]["time"],
-                    "distance": rise
-                }
-
-        if is_high and high > 0:
-            fall = ((high - current["close"]) / high) * 100
-
-            if (
-                0.35 <= fall <= MAX_SELL_DISTANCE
-                and current["close"] < current["open"]
-            ):
-                return {
-                    "side": "SELL",
-                    "price": high,
-                    "time": candles[i]["time"],
-                    "distance": fall
-                }
-
-    return None
-
-
-def calculate_rsi(candles, period=14):
-    closes = [c["close"] for c in candles]
-
-    if len(closes) <= period:
-        return 50
-
-    gains = []
-    losses = []
-
-    for i in range(1, len(closes)):
-        diff = closes[i] - closes[i - 1]
-        gains.append(max(diff, 0))
-        losses.append(max(-diff, 0))
-
-    avg_gain = sum(gains[-period:]) / period
-    avg_loss = sum(losses[-period:]) / period
-
-    if avg_loss == 0:
-        return 100
-
-    rs = avg_gain / avg_loss
-    return 100 - (100 / (1 + rs))
-
-
-def text_volume_chart(candles):
-    recent = candles[-10:]
-
-    if not recent:
-        return "داده حجم موجود نیست"
-
-    max_volume = max(c["volume"] for c in recent)
-
-    if max_volume <= 0:
-        return "داده حجم موجود نیست"
-
-    lines = []
-
-    for i, c in enumerate(recent, 1):
-        size = int(c["volume"] / max_volume * 12)
-        bar = "█" * max(1, size)
-        direction = "🟩" if c["close"] >= c["open"] else "🟥"
-        lines.append(f"{i:02d} {direction} {bar}")
-
-    return "\n".join(lines)
-
-
-# ============== EARLY PUMP / DUMP ==============
-
-def detect_early_move(candles, pressure, ratio, change):
-    buy_pct, sell_pct, buy_value, sell_value, net = pressure
-
-    if len(candles) < 25:
-        return None
-
-    # پیش‌پامپ
-    if (
-        ratio >= PRE_VOLUME_MIN
-        and buy_pct >= PRE_PRESSURE_MIN
-        and net > 0
-        and change < PUMP_CHANGE
-        and change > -1.0
-    ):
-        if (
-            ratio >= PRE_VOLUME_CONFIRMED
-            and buy_pct >= PRE_PRESSURE_CONFIRMED
-            and change >= 2.0
-        ):
-            return {
-                "direction": "PUMP",
-                "level": "CONFIRMED"
-            }
-
-        if (
-            ratio >= PRE_VOLUME_HIGH
-            and buy_pct >= PRE_PRESSURE_HIGH
-        ):
-            return {
-                "direction": "PUMP",
-                "level": "HIGH"
-            }
-
-        return {
-            "direction": "PUMP",
-            "level": "WATCH"
-        }
-
-    # پیش‌دامپ
-    if (
-        ratio >= PRE_VOLUME_MIN
-        and sell_pct >= PRE_PRESSURE_MIN
-        and net < 0
-        and change > -PUMP_CHANGE
-        and change < 1.0
-    ):
-        if (
-            ratio >= PRE_VOLUME_CONFIRMED
-            and sell_pct >= PRE_PRESSURE_CONFIRMED
-            and change <= -2.0
-        ):
-            return {
-                "direction": "DUMP",
-                "level": "CONFIRMED"
-            }
-
-        if (
-            ratio >= PRE_VOLUME_HIGH
-            and sell_pct >= PRE_PRESSURE_HIGH
-        ):
-            return {
-                "direction": "DUMP",
-                "level": "HIGH"
-            }
-
-        return {
-            "direction": "DUMP",
-            "level": "WATCH"
-        }
-
-    # حرکت شدید در حال وقوع
-    if (
-        ratio >= VOLUME_SPIKE
-        and abs(change) >= PUMP_CHANGE
-    ):
-        if change > 0 and buy_pct >= 60:
-            return {
-                "direction": "PUMP",
-                "level": "CONFIRMED"
-            }
-
-        if change < 0 and sell_pct >= 60:
-            return {
-                "direction": "DUMP",
-                "level": "CONFIRMED"
-            }
-
-    return None
-
-
-def make_early_message(
-    market, candles, pressure, ratio, change, signal
-):
-    buy_pct, sell_pct, buy_value, sell_value, net = pressure
-
-    current = candles[-1]
-    price = current["close"]
-    rsi = calculate_rsi(candles)
-
-    is_pump = signal["direction"] == "PUMP"
-
-    if is_pump:
-        if signal["level"] == "WATCH":
-            title = "🟡 مراقبت از پیش‌پامپ"
-        elif signal["level"] == "HIGH":
-            title = "🟠 احتمال بالای پامپ"
-        else:
-            title = "🚨 پامپ در حال وقوع / تأیید اولیه"
-
-        stop = price * 0.985
-        target1 = price * (1 + TARGET_1 / 100)
-        target2 = price * (1 + TARGET_2 / 100)
-        target3 = price * (1 + TARGET_3 / 100)
-
-    else:
-        if signal["level"] == "WATCH":
-            title = "🟡 مراقبت از پیش‌دامپ"
-        elif signal["level"] == "HIGH":
-            title = "🟠 احتمال بالای دامپ"
-        else:
-            title = "🚨 دامپ در حال وقوع / تأیید اولیه"
-
-        stop = price * 1.015
-        target1 = price * (1 - TARGET_1 / 100)
-        target2 = price * (1 - TARGET_2 / 100)
-        target3 = price * (1 - TARGET_3 / 100)
-
-    iran_time = datetime.fromtimestamp(
-        current["time"], IRAN
-    ).strftime("%Y/%m/%d %H:%M")
-
-    if net > 0:
-        money_text = f"ورود خالص تخمینی پول: +{fmt_money(net)}"
-    elif net < 0:
-        money_text = f"خروج خالص تخمینی پول: {fmt_money(abs(net))}"
-    else:
-        money_text = "جریان خالص پول: صفر"
-
-    if is_pump:
-        pressure_text = (
-            f"قدرت خریداران: {buy_pct:.1f}%\n"
-            f"قدرت فروشندگان: {sell_pct:.1f}%"
-        )
-    else:
-        pressure_text = (
-            f"قدرت فروشندگان: {sell_pct:.1f}%\n"
-            f"قدرت خریداران: {buy_pct:.1f}%"
-        )
-
-    return (
-        f"{title}\n"
         f"━━━━━━━━━━━━━━\n"
-        f"ارز: {market['name']}/USDT\n"
-        f"قیمت فعلی: {fmt_price(price)}\n"
-        f"تغییر کندل: {change:+.2f}%\n"
-        f"━━━━━━━━━━━━━━\n"
-        f"دلایل هشدار با مقادیر واقعی:\n"
-        f"• حجم معاملات: {ratio:.2f} برابر میانگین\n"
-        f"• {pressure_text}\n"
-        f"• ارزش خریدهای اخیر: {fmt_money(buy_value)}\n"
-        f"• ارزش فروش‌های اخیر: {fmt_money(sell_value)}\n"
-        f"• {money_text}\n"
-        f"• RSI: {rsi:.1f}\n"
-        f"━━━━━━━━━━━━━━\n"
-        f"📍 سطوح محاسباتی بر اساس قیمت هشدار:\n"
-        f"قیمت مبنا: {fmt_price(price)}\n"
-        f"حد ضرر محاسباتی: {fmt_price(stop)}\n"
-        f"━━━━━━━━━━━━━━\n"
-        f"🎯 اهداف پله‌ای:\n"
-        f"هدف اول ({TARGET_1:.0f}%): {fmt_price(target1)}\n"
-        f"هدف دوم ({TARGET_2:.0f}%): {fmt_price(target2)}\n"
-        f"هدف سوم ({TARGET_3:.0f}%): {fmt_price(target3)}\n"
+        f"📍 حمایت و مقاومت:\n"
+        f"{levels_text(level_info, direction)}\n"
+        f"حد ضرر: {fmt_price(level_info['stop'])}\n"
+        f"مبنای حد ضرر: {level_info['stop_description']}\n"
         f"━━━━━━━━━━━━━━\n"
         f"نمودار حجم:\n{text_volume_chart(candles)}\n"
         f"زمان: {iran_time}\n"
-        f"⚠️ مقادیر جریان پول تخمینی و وابسته به داده معاملات هستند.\n"
-        f"⚠️ اهداف و حد ضرر تضمین سود یا توصیه قطعی معامله نیستند."
+        f"⚠️ جریان پول تخمینی و وابسته به داده معاملات است.\n"
+        f"⚠️ سطوح از پیوت‌های تأییدشده تایم‌فریم ۵ دقیقه استخراج شده‌اند.\n"
+        f"⚠️ این هشدار تضمین سود یا توصیه قطعی معامله نیست."
     )
 
 
@@ -602,26 +57,19 @@ def make_message(market, candles, pivot, pressure, ratio, change):
     if pivot["side"] == "BUY":
         title = "🟢 هشدار خرید اسپات - کف موج"
         action = "بررسی ورود پله‌ای"
-
-        stop = pivot["price"] * 0.985
-
-        target1 = price * (1 + TARGET_1 / 100)
-        target2 = price * (1 + TARGET_2 / 100)
-        target3 = price * (1 + TARGET_3 / 100)
-
-        direction = "صعودی"
-
+        direction = "BUY"
+        fallback_level = pivot["price"]
+        direction_text = "صعودی"
     else:
         title = "🔴 هشدار فروش اسپات - سقف موج"
         action = "بررسی خروج یا ذخیره سود"
+        direction = "SELL"
+        fallback_level = pivot["price"]
+        direction_text = "نزولی"
 
-        stop = pivot["price"] * 1.015
-
-        target1 = price * (1 - TARGET_1 / 100)
-        target2 = price * (1 - TARGET_2 / 100)
-        target3 = price * (1 - TARGET_3 / 100)
-
-        direction = "نزولی"
+    level_info = calculate_targets_and_stop(
+        candles, price, direction, fallback_level
+    )
 
     volume_text = (
         f"⚠️ حجم مشکوک: {ratio:.2f} برابر میانگین"
@@ -659,7 +107,7 @@ def make_message(market, candles, pivot, pressure, ratio, change):
         f"━━━━━━━━━━━━━━\n"
         f"ارز: {market['name']}/USDT\n"
         f"قیمت فعلی: {fmt_price(price)}\n"
-        f"قیمت کف/سقف: {fmt_price(pivot['price'])}\n"
+        f"قیمت کف/سقف پیوت: {fmt_price(pivot['price'])}\n"
         f"فاصله از نقطه برگشت: {pivot['distance']:.2f}%\n"
         f"تغییر کندل: {change:+.2f}%\n"
         f"{volume_text}\n"
@@ -675,22 +123,83 @@ def make_message(market, candles, pivot, pressure, ratio, change):
         f"RSI: {rsi:.1f}\n"
         f"━━━━━━━━━━━━━━\n"
         f"📍 {action}\n"
-        f"حد ضرر محاسباتی: {fmt_price(stop)}\n"
+        f"حمایت نزدیک: " + (
+            fmt_price(level_info["nearest_support"])
+            if level_info["nearest_support"] else "پیدا نشد"
+        ) + "\n"
+        f"مقاومت نزدیک: " + (
+            fmt_price(level_info["nearest_resistance"])
+            if level_info["nearest_resistance"] else "پیدا نشد"
+        ) + "\n"
+        f"حد ضرر محاسباتی: {fmt_price(level_info['stop'])}\n"
+        f"مبنای حد ضرر: {level_info['stop_description']}\n"
         f"━━━━━━━━━━━━━━\n"
-        f"🎯 اهداف پله‌ای {direction}:\n"
-        f"حد سود پله اول ({TARGET_1:.0f}%): "
-        f"{fmt_price(target1)}\n"
-        f"حد سود پله دوم ({TARGET_2:.0f}%): "
-        f"{fmt_price(target2)}\n"
-        f"حد سود پله سوم ({TARGET_3:.0f}%): "
-        f"{fmt_price(target3)}\n"
+        f"🎯 اهداف پله‌ای {direction_text}:\n"
+        f"{levels_text(level_info, direction)}\n"
         f"━━━━━━━━━━━━━━\n"
         f"نمودار حجم ۱۰ کندل:\n"
         f"{text_volume_chart(candles)}\n"
         f"زمان: {iran_time}\n"
-        f"⚠️ اهداف نسبت به قیمت زمان هشدار محاسبه شده‌اند.\n"
+        f"⚠️ سطوح از پیوت‌های تأییدشده تایم‌فریم ۵ دقیقه استخراج شده‌اند.\n"
         f"⚠️ هشدار تحلیلی است؛ تضمین سود نیست."
     )
+
+
+def find_latest_pivot(candles):
+    if len(candles) < 30:
+        return None
+
+    current = candles[-1]
+
+    start = max(
+        PIVOT_LEFT,
+        len(candles) - PIVOT_LOOKBACK - PIVOT_RIGHT
+    )
+    end = len(candles) - PIVOT_RIGHT
+
+    for index in range(end - 1, start - 1, -1):
+        left = candles[index - PIVOT_LEFT:index]
+        right = candles[index + 1:index + 1 + PIVOT_RIGHT]
+
+        low = candles[index]["low"]
+        high = candles[index]["high"]
+
+        is_low = all(
+            low < candle["low"] for candle in left + right
+        )
+        is_high = all(
+            high > candle["high"] for candle in left + right
+        )
+
+        if is_low and low > 0:
+            rise = ((current["close"] - low) / low) * 100
+
+            if (
+                0.35 <= rise <= MAX_BUY_DISTANCE
+                and current["close"] > current["open"]
+            ):
+                return {
+                    "side": "BUY",
+                    "price": low,
+                    "time": candles[index]["time"],
+                    "distance": rise
+                }
+
+        if is_high and high > 0:
+            fall = ((high - current["close"]) / high) * 100
+
+            if (
+                0.35 <= fall <= MAX_SELL_DISTANCE
+                and current["close"] < current["open"]
+            ):
+                return {
+                    "side": "SELL",
+                    "price": high,
+                    "time": candles[index]["time"],
+                    "distance": fall
+                }
+
+    return None
 
 
 def process_market(market, state):
@@ -793,8 +302,8 @@ def process_market(market, state):
             save_state(state)
             print("Alert sent:", alert_key)
 
-    except Exception as e:
-        print("Market error:", symbol, repr(e))
+    except Exception as error:
+        print("Market error:", symbol, repr(error))
 
 
 def main():
