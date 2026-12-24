@@ -118,6 +118,10 @@ def fmt_price(value):
     return f"{value:.8f}".rstrip("0").rstrip(".")
 
 
+def fmt_money(value):
+    return f"{value:,.2f} USDT"
+
+
 def get_markets():
     data = get_json(NOBITEX + "/market/stats?dstCurrency=usdt")
 
@@ -379,18 +383,7 @@ def detect_early_move(candles, pressure, ratio, change):
     if len(candles) < 25:
         return None
 
-    current = candles[-1]
-    previous = candles[-2]
-
-    # تغییر قیمت در کندل جاری و قبلی
-    previous_change = 0
-    if previous["open"] > 0:
-        previous_change = (
-            (previous["close"] - previous["open"])
-            / previous["open"]
-        ) * 100
-
-    # پیش‌پامپ: حجم و فشار خرید بالا، بدون جهش شدید قیمت
+    # پیش‌پامپ
     if (
         ratio >= PRE_VOLUME_MIN
         and buy_pct >= PRE_PRESSURE_MIN
@@ -405,13 +398,7 @@ def detect_early_move(candles, pressure, ratio, change):
         ):
             return {
                 "direction": "PUMP",
-                "level": "CONFIRMED",
-                "reasons": [
-                    "افزایش شدید حجم معاملات",
-                    "غلبه محسوس خریداران",
-                    "ورود خالص تخمینی پول",
-                    "افزایش قیمت همراه حجم"
-                ]
+                "level": "CONFIRMED"
             }
 
         if (
@@ -420,25 +407,15 @@ def detect_early_move(candles, pressure, ratio, change):
         ):
             return {
                 "direction": "PUMP",
-                "level": "HIGH",
-                "reasons": [
-                    "حجم بالاتر از میانگین",
-                    "قدرت خریداران بالا",
-                    "ورود خالص تخمینی پول"
-                ]
+                "level": "HIGH"
             }
 
         return {
             "direction": "PUMP",
-            "level": "WATCH",
-            "reasons": [
-                "نشانه اولیه افزایش حجم",
-                "فشار خرید بیشتر از فروش",
-                "جریان پول تخمینی مثبت"
-            ]
+            "level": "WATCH"
         }
 
-    # پیش‌دامپ: حجم و فشار فروش بالا، بدون ریزش شدید قیمت
+    # پیش‌دامپ
     if (
         ratio >= PRE_VOLUME_MIN
         and sell_pct >= PRE_PRESSURE_MIN
@@ -453,13 +430,7 @@ def detect_early_move(candles, pressure, ratio, change):
         ):
             return {
                 "direction": "DUMP",
-                "level": "CONFIRMED",
-                "reasons": [
-                    "افزایش شدید حجم معاملات",
-                    "غلبه محسوس فروشندگان",
-                    "خروج خالص تخمینی پول",
-                    "افت قیمت همراه حجم"
-                ]
+                "level": "CONFIRMED"
             }
 
         if (
@@ -468,25 +439,15 @@ def detect_early_move(candles, pressure, ratio, change):
         ):
             return {
                 "direction": "DUMP",
-                "level": "HIGH",
-                "reasons": [
-                    "حجم بالاتر از میانگین",
-                    "قدرت فروشندگان بالا",
-                    "خروج خالص تخمینی پول"
-                ]
+                "level": "HIGH"
             }
 
         return {
             "direction": "DUMP",
-            "level": "WATCH",
-            "reasons": [
-                "نشانه اولیه افزایش فشار فروش",
-                "فروشندگان قوی‌تر از خریداران",
-                "جریان پول تخمینی منفی"
-            ]
+            "level": "WATCH"
         }
 
-    # بررسی حرکت در حال وقوع
+    # حرکت شدید در حال وقوع
     if (
         ratio >= VOLUME_SPIKE
         and abs(change) >= PUMP_CHANGE
@@ -494,23 +455,13 @@ def detect_early_move(candles, pressure, ratio, change):
         if change > 0 and buy_pct >= 60:
             return {
                 "direction": "PUMP",
-                "level": "CONFIRMED",
-                "reasons": [
-                    "افزایش شدید قیمت",
-                    "افزایش حجم معاملات",
-                    "تأیید فشار خرید"
-                ]
+                "level": "CONFIRMED"
             }
 
         if change < 0 and sell_pct >= 60:
             return {
                 "direction": "DUMP",
-                "level": "CONFIRMED",
-                "reasons": [
-                    "افت شدید قیمت",
-                    "افزایش حجم معاملات",
-                    "تأیید فشار فروش"
-                ]
+                "level": "CONFIRMED"
             }
 
     return None
@@ -525,13 +476,21 @@ def make_early_message(
     price = current["close"]
     rsi = calculate_rsi(candles)
 
-    if signal["direction"] == "PUMP":
+    is_pump = signal["direction"] == "PUMP"
+
+    if is_pump:
         if signal["level"] == "WATCH":
             title = "🟡 مراقبت از پیش‌پامپ"
         elif signal["level"] == "HIGH":
             title = "🟠 احتمال بالای پامپ"
         else:
             title = "🚨 پامپ در حال وقوع / تأیید اولیه"
+
+        stop = price * 0.985
+        target1 = price * (1 + TARGET_1 / 100)
+        target2 = price * (1 + TARGET_2 / 100)
+        target3 = price * (1 + TARGET_3 / 100)
+
     else:
         if signal["level"] == "WATCH":
             title = "🟡 مراقبت از پیش‌دامپ"
@@ -540,13 +499,32 @@ def make_early_message(
         else:
             title = "🚨 دامپ در حال وقوع / تأیید اولیه"
 
+        stop = price * 1.015
+        target1 = price * (1 - TARGET_1 / 100)
+        target2 = price * (1 - TARGET_2 / 100)
+        target3 = price * (1 - TARGET_3 / 100)
+
     iran_time = datetime.fromtimestamp(
         current["time"], IRAN
     ).strftime("%Y/%m/%d %H:%M")
 
-    reasons = "\n".join(
-        "• " + reason for reason in signal["reasons"]
-    )
+    if net > 0:
+        money_text = f"ورود خالص تخمینی پول: +{fmt_money(net)}"
+    elif net < 0:
+        money_text = f"خروج خالص تخمینی پول: {fmt_money(abs(net))}"
+    else:
+        money_text = "جریان خالص پول: صفر"
+
+    if is_pump:
+        pressure_text = (
+            f"قدرت خریداران: {buy_pct:.1f}%\n"
+            f"قدرت فروشندگان: {sell_pct:.1f}%"
+        )
+    else:
+        pressure_text = (
+            f"قدرت فروشندگان: {sell_pct:.1f}%\n"
+            f"قدرت خریداران: {buy_pct:.1f}%"
+        )
 
     return (
         f"{title}\n"
@@ -554,17 +532,28 @@ def make_early_message(
         f"ارز: {market['name']}/USDT\n"
         f"قیمت فعلی: {fmt_price(price)}\n"
         f"تغییر کندل: {change:+.2f}%\n"
-        f"حجم نسبت به میانگین: {ratio:.2f} برابر\n"
-        f"قدرت خریدار: {buy_pct:.1f}%\n"
-        f"قدرت فروشنده: {sell_pct:.1f}%\n"
-        f"خالص جریان پول تخمینی: {net:+,.0f}\n"
-        f"RSI: {rsi:.1f}\n"
         f"━━━━━━━━━━━━━━\n"
-        f"دلایل هشدار:\n{reasons}\n"
+        f"دلایل هشدار با مقادیر واقعی:\n"
+        f"• حجم معاملات: {ratio:.2f} برابر میانگین\n"
+        f"• {pressure_text}\n"
+        f"• ارزش خریدهای اخیر: {fmt_money(buy_value)}\n"
+        f"• ارزش فروش‌های اخیر: {fmt_money(sell_value)}\n"
+        f"• {money_text}\n"
+        f"• RSI: {rsi:.1f}\n"
+        f"━━━━━━━━━━━━━━\n"
+        f"📍 سطوح محاسباتی بر اساس قیمت هشدار:\n"
+        f"قیمت مبنا: {fmt_price(price)}\n"
+        f"حد ضرر محاسباتی: {fmt_price(stop)}\n"
+        f"━━━━━━━━━━━━━━\n"
+        f"🎯 اهداف پله‌ای:\n"
+        f"هدف اول ({TARGET_1:.0f}%): {fmt_price(target1)}\n"
+        f"هدف دوم ({TARGET_2:.0f}%): {fmt_price(target2)}\n"
+        f"هدف سوم ({TARGET_3:.0f}%): {fmt_price(target3)}\n"
         f"━━━━━━━━━━━━━━\n"
         f"نمودار حجم:\n{text_volume_chart(candles)}\n"
         f"زمان: {iran_time}\n"
-        f"⚠️ این هشدار پیش‌بینی قطعی نیست."
+        f"⚠️ مقادیر جریان پول تخمینی و وابسته به داده معاملات هستند.\n"
+        f"⚠️ اهداف و حد ضرر تضمین سود یا توصیه قطعی معامله نیستند."
     )
 
 
@@ -635,9 +624,9 @@ def make_message(market, candles, pivot, pressure, ratio, change):
         direction = "نزولی"
 
     volume_text = (
-        f"⚠️ حجم مشکوک: {ratio:.1f} برابر میانگین"
+        f"⚠️ حجم مشکوک: {ratio:.2f} برابر میانگین"
         if ratio >= VOLUME_SPIKE
-        else f"حجم: {ratio:.1f} برابر میانگین"
+        else f"حجم: {ratio:.2f} برابر میانگین"
     )
 
     if change >= PUMP_CHANGE and ratio >= VOLUME_SPIKE:
@@ -679,9 +668,9 @@ def make_message(market, candles, pivot, pressure, ratio, change):
         f"قدرت خریدار: {buy_pct:.1f}%\n"
         f"قدرت فروشنده: {sell_pct:.1f}%\n"
         f"{power}\n"
-        f"ارزش خریدهای اخیر: {buy_value:,.0f}\n"
-        f"ارزش فروش‌های اخیر: {sell_value:,.0f}\n"
-        f"خالص جریان پول تخمینی: {net:+,.0f}\n"
+        f"ارزش خریدهای اخیر: {fmt_money(buy_value)}\n"
+        f"ارزش فروش‌های اخیر: {fmt_money(sell_value)}\n"
+        f"خالص جریان پول تخمینی: {net:+,.2f} USDT\n"
         f"وضعیت پول: {money_text}\n"
         f"RSI: {rsi:.1f}\n"
         f"━━━━━━━━━━━━━━\n"
