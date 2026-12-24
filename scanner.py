@@ -4,6 +4,7 @@ import json
 import time
 import urllib.request
 import urllib.parse
+import urllib.error
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -26,16 +27,55 @@ IRAN = ZoneInfo("Asia/Tehran")
 # -------------------- General helpers --------------------
 
 def get_json(url):
-    request = urllib.request.Request(
-        url,
-        headers={"User-Agent": "Mozilla/5.0"}
-    )
-    with urllib.request.urlopen(request, timeout=30) as response:
-        return json.loads(response.read().decode("utf-8"))
+    """Fetch JSON with limited retries for temporary API errors."""
+
+    for attempt in range(4):
+        try:
+            request = urllib.request.Request(
+                url,
+                headers={
+                    "User-Agent": "Mozilla/5.0",
+                    "Accept": "application/json"
+                }
+            )
+
+            with urllib.request.urlopen(request, timeout=30) as response:
+                return json.loads(response.read().decode("utf-8"))
+
+        except urllib.error.HTTPError as error:
+            code = error.code
+
+            # 403: retry once only; repeated requests may worsen blocking.
+            if code == 403 and attempt == 0:
+                print("HTTP 403 received; retrying once after 8 seconds")
+                time.sleep(8)
+                continue
+
+            # Temporary server or rate-limit errors.
+            if code in (429, 500, 502, 503, 504) and attempt < 3:
+                wait = (2, 5, 10)[attempt]
+                print(f"HTTP {code}; retrying in {wait} seconds")
+                time.sleep(wait)
+                continue
+
+            raise
+
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            if attempt >= 3:
+                raise
+
+            wait = (2, 5, 10)[attempt]
+            print(f"Network error; retrying in {wait} seconds")
+            time.sleep(wait)
+
+    raise RuntimeError("Could not retrieve API data")
 
 
 def send(message):
-    url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
+    url = (
+        f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
+    )
+
     payload = urllib.parse.urlencode({
         "chat_id": TELEGRAM_CHAT_ID,
         "text": message
@@ -97,8 +137,8 @@ def volume_bar(current_turnover, average_turnover, height=8):
         "🟦" if row < filled else "⬜"
         for row in range(height)
     ]
-    cells.reverse()
 
+    cells.reverse()
     return "\n".join(cells), ratio
 
 
@@ -226,7 +266,7 @@ def scan_crypto(state):
     if usdt_price <= 0:
         raise RuntimeError("Invalid USDT price")
 
-    # Collect ALL available RLS and USDT markets.
+    # Collect all available RLS and USDT markets.
     candidates = []
 
     for pair, item in markets.items():
@@ -243,7 +283,7 @@ def scan_crypto(state):
         except (TypeError, ValueError):
             continue
 
-    # Sorting changes the order only; it does not limit the count.
+    # Sorting changes order only; it does not limit the count.
     candidates.sort(reverse=True)
 
     print(f"Found {len(candidates)} markets to check")
@@ -252,6 +292,7 @@ def scan_crypto(state):
     early_alerts = 0
     confirmed_alerts = 0
     failed_markets = 0
+    skipped_markets = 0
 
     for _, pair in candidates:
         coin, quote = pair.split("-")
@@ -278,6 +319,7 @@ def scan_crypto(state):
             )
 
             if candles.get("s") != "ok":
+                skipped_markets += 1
                 continue
 
             arrays = [
@@ -286,6 +328,7 @@ def scan_crypto(state):
             ]
 
             if min(map(len, arrays)) < 80:
+                skipped_markets += 1
                 continue
 
             # Ignore the currently forming candle.
@@ -302,9 +345,11 @@ def scan_crypto(state):
             signal_i = confirm_i - 1
 
             if signal_i < 78:
+                skipped_markets += 1
                 continue
 
             if times[confirm_i] - times[signal_i] != 300:
+                skipped_markets += 1
                 continue
 
             checked += 1
@@ -416,6 +461,7 @@ def scan_crypto(state):
             total_trade_value = buy_value + sell_value
 
             if total_trade_value <= 0:
+                skipped_markets += 1
                 continue
 
             buy_pct = buy_value / total_trade_value * 100
@@ -503,7 +549,9 @@ def scan_crypto(state):
                     )
 
                     send(early_message)
+
                     state[early_state_key] = early_candle_time
+                    save_state(state)
                     early_alerts += 1
 
                     print(f"Early alert sent: {symbol}")
@@ -652,7 +700,9 @@ def scan_crypto(state):
             )
 
             send(message)
+
             state[alert_state_key] = confirmed_candle_time
+            save_state(state)
             confirmed_alerts += 1
 
             print(f"Confirmed alert sent: {symbol}")
@@ -665,7 +715,9 @@ def scan_crypto(state):
 
     print("--------------------------------")
     print("FULL MARKET SCAN FINISHED")
+    print(f"Markets found: {len(candidates)}")
     print(f"Markets with usable candles: {checked}")
+    print(f"Markets skipped: {skipped_markets}")
     print(f"Early alerts sent: {early_alerts}")
     print(f"Confirmed alerts sent: {confirmed_alerts}")
     print(f"Markets with errors: {failed_markets}")
