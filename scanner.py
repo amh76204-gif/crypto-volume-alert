@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 NOBITEX = "https://apiv2.nobitex.ir"
 STATE_FILE = "state.json"
 
-TELEGRAM_TOKEN = os.environ["TELEGRAM_TOKEN"]
+TELEGRAM_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 TELEGRAM_CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
 
 IRAN = ZoneInfo("Asia/Tehran")
