@@ -1,9 +1,10 @@
+
 name: Crypto Volume Scanner
 
 on:
   workflow_dispatch:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "0 */2 * * *"
 
 concurrency:
   group: crypto-scanner
@@ -15,6 +16,7 @@ permissions:
 jobs:
   scan:
     runs-on: ubuntu-latest
+    timeout-minutes: 180
 
     steps:
       - name: Checkout
