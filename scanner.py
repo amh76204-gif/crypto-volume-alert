@@ -30,6 +30,21 @@ PIVOT_LEFT = 2
 PIVOT_RIGHT = 2
 PIVOT_LOOKBACK = 20
 
+# فیلترهای جدید سیگنال
+MIN_VOLUME_RATIO = 1.0
+
+MIN_BUY_PRESSURE = 60
+MIN_SELL_PRESSURE = 60
+
+MAX_BUY_DISTANCE = 1.5
+MAX_SELL_DISTANCE = 1.5
+
+BUY_RSI_MIN = 35
+BUY_RSI_MAX = 60
+
+SELL_RSI_MIN = 45
+SELL_RSI_MAX = 75
+
 # ==============================================
 
 
@@ -42,7 +57,12 @@ def get_json(url, timeout=20):
 
 
 def send_telegram(message):
-    url = "https://api.telegram.org/bot" + TELEGRAM_TOKEN + "/sendMessage"
+    url = (
+        "https://api.telegram.org/bot"
+        + TELEGRAM_TOKEN
+        + "/sendMessage"
+    )
+
     data = urllib.parse.urlencode({
         "chat_id": TELEGRAM_CHAT_ID,
         "text": message
@@ -51,7 +71,10 @@ def send_telegram(message):
     try:
         req = urllib.request.Request(url, data=data)
         with urllib.request.urlopen(req, timeout=25) as r:
-            return json.loads(r.read().decode("utf-8")).get("ok", False)
+            return json.loads(
+                r.read().decode("utf-8")
+            ).get("ok", False)
+
     except Exception as e:
         print("Telegram error:", e)
         return False
@@ -116,7 +139,11 @@ def get_markets():
             "turnover": turnover
         })
 
-    markets.sort(key=lambda x: x["turnover"], reverse=True)
+    markets.sort(
+        key=lambda x: x["turnover"],
+        reverse=True
+    )
+
     return markets[:TOP_MARKETS]
 
 
@@ -128,16 +155,21 @@ def get_candles(symbol):
         "to": int(time.time())
     })
 
-    data = get_json(NOBITEX + "/market/udf/history?" + params)
+    data = get_json(
+        NOBITEX + "/market/udf/history?" + params
+    )
 
     if data.get("s") != "ok":
         print("Candle API error:", symbol, data.get("s"))
         return []
 
     arrays = [
-        data.get("t", []), data.get("o", []),
-        data.get("h", []), data.get("l", []),
-        data.get("c", []), data.get("v", [])
+        data.get("t", []),
+        data.get("o", []),
+        data.get("h", []),
+        data.get("l", []),
+        data.get("c", []),
+        data.get("v", [])
     ]
 
     if not all(arrays):
@@ -171,9 +203,12 @@ def get_candles(symbol):
 def get_recent_trades(symbol):
     try:
         data = get_json(NOBITEX + "/v2/trades/" + symbol)
+
         if data.get("status") != "ok":
             return []
+
         return data.get("trades", [])
+
     except Exception as e:
         print("Trades error:", symbol, e)
         return []
@@ -190,6 +225,7 @@ def trade_pressure(trades):
 
         if trade.get("type") == "buy":
             buy_value += value
+
         elif trade.get("type") == "sell":
             sell_value += value
 
@@ -214,15 +250,18 @@ def volume_analysis(candles):
     previous = candles[-21:-1]
     current = candles[-1]
 
-    avg = sum(c["volume"] for c in previous) / len(previous)
+    avg = sum(
+        c["volume"] for c in previous
+    ) / len(previous)
 
     if avg <= 0:
         return 0, 0
 
     ratio = current["volume"] / avg
-    previous_close = candles[-2]["close"]
 
+    previous_close = candles[-2]["close"]
     change = 0
+
     if previous_close > 0:
         change = (
             current["close"] - previous_close
@@ -230,8 +269,6 @@ def volume_analysis(candles):
 
     return ratio, change
 
-
-# ================ اصلاح تشخیص کف و سقف ================
 
 def find_latest_pivot(candles):
     if len(candles) < 30:
@@ -243,13 +280,15 @@ def find_latest_pivot(candles):
         PIVOT_LEFT,
         len(candles) - PIVOT_LOOKBACK - PIVOT_RIGHT
     )
+
     end = len(candles) - PIVOT_RIGHT
 
-    # جدیدترین نقاط تأییدشده بررسی می‌شوند.
     for i in range(end - 1, start - 1, -1):
 
         left = candles[i - PIVOT_LEFT:i]
-        right = candles[i + 1:i + 1 + PIVOT_RIGHT]
+        right = candles[
+            i + 1:i + 1 + PIVOT_RIGHT
+        ]
 
         low = candles[i]["low"]
         high = candles[i]["high"]
@@ -263,10 +302,12 @@ def find_latest_pivot(candles):
         )
 
         if is_low and low > 0:
-            rise = (current["close"] - low) / low * 100
+            rise = (
+                (current["close"] - low) / low
+            ) * 100
 
             if (
-                0.35 <= rise <= 5.0
+                0.35 <= rise <= MAX_BUY_DISTANCE
                 and current["close"] > current["open"]
             ):
                 return {
@@ -277,10 +318,12 @@ def find_latest_pivot(candles):
                 }
 
         if is_high and high > 0:
-            fall = (high - current["close"]) / high * 100
+            fall = (
+                (high - current["close"]) / high
+            ) * 100
 
             if (
-                0.35 <= fall <= 5.0
+                0.35 <= fall <= MAX_SELL_DISTANCE
                 and current["close"] < current["open"]
             ):
                 return {
@@ -314,6 +357,7 @@ def calculate_rsi(candles, period=14):
         return 100
 
     rs = avg_gain / avg_loss
+
     return 100 - (100 / (1 + rs))
 
 
@@ -323,7 +367,9 @@ def text_volume_chart(candles):
     if not recent:
         return "داده حجم موجود نیست"
 
-    max_volume = max(c["volume"] for c in recent)
+    max_volume = max(
+        c["volume"] for c in recent
+    )
 
     if max_volume <= 0:
         return "داده حجم موجود نیست"
@@ -331,15 +377,26 @@ def text_volume_chart(candles):
     lines = []
 
     for i, c in enumerate(recent, 1):
-        size = int(c["volume"] / max_volume * 12)
+        size = int(
+            c["volume"] / max_volume * 12
+        )
+
         bar = "█" * max(1, size)
-        direction = "🟩" if c["close"] >= c["open"] else "🟥"
-        lines.append(f"{i:02d} {direction} {bar}")
+
+        direction = (
+            "🟩" if c["close"] >= c["open"] else "🟥"
+        )
+
+        lines.append(
+            f"{i:02d} {direction} {bar}"
+        )
 
     return "\n".join(lines)
 
 
-def make_message(market, candles, pivot, pressure, ratio, change):
+def make_message(
+    market, candles, pivot, pressure, ratio, change
+):
     buy_pct, sell_pct, buy_value, sell_value, net = pressure
 
     current = candles[-1]
@@ -349,12 +406,15 @@ def make_message(market, candles, pivot, pressure, ratio, change):
     if pivot["side"] == "BUY":
         title = "🟢 هشدار خرید اسپات - کف موج"
         action = "بررسی ورود پله‌ای"
+
         stop = pivot["price"] * 0.985
         target1 = price * 1.02
         target2 = price * 1.04
+
     else:
         title = "🔴 هشدار فروش اسپات - سقف موج"
         action = "بررسی خروج یا ذخیره سود"
+
         stop = pivot["price"] * 1.015
         target1 = price * 0.98
         target2 = price * 0.96
@@ -367,22 +427,28 @@ def make_message(market, candles, pivot, pressure, ratio, change):
 
     if change >= PUMP_CHANGE and ratio >= VOLUME_SPIKE:
         event = "🚨 پامپ احتمالی"
+
     elif change <= -PUMP_CHANGE and ratio >= VOLUME_SPIKE:
         event = "🚨 دامپ احتمالی"
+
     else:
         event = "پامپ/دامپ تأیید نشده"
 
     if net > 0:
         money_text = "ورود خالص تخمینی پول"
+
     elif net < 0:
         money_text = "خروج خالص تخمینی پول"
+
     else:
         money_text = "جریان پول نامشخص"
 
     if buy_pct >= 60:
         power = "قدرت خریدار بیشتر است"
+
     elif sell_pct >= 60:
         power = "قدرت فروشنده بیشتر است"
+
     else:
         power = "قدرت دو طرف نزدیک است"
 
@@ -439,6 +505,16 @@ def process_market(market, state):
             return
 
         ratio, change = volume_analysis(candles)
+        rsi = calculate_rsi(candles)
+
+        # فیلتر حجم
+        if ratio < MIN_VOLUME_RATIO:
+            print(
+                "Rejected - low volume:",
+                symbol,
+                ratio
+            )
+            return
 
         trades = get_recent_trades(symbol)
         pressure = trade_pressure(trades)
@@ -449,16 +525,42 @@ def process_market(market, state):
             print("No trade pressure data:", symbol)
             return
 
-        if pivot["side"] == "BUY" and buy_pct < 50:
-            print("Buy rejected - weak buyers:", symbol)
-            return
+        # فیلتر خرید
+        if pivot["side"] == "BUY":
 
-        if pivot["side"] == "SELL" and sell_pct < 50:
-            print("Sell rejected - weak sellers:", symbol)
-            return
+            if pivot["distance"] > MAX_BUY_DISTANCE:
+                print("Buy rejected - too far from bottom:", symbol)
+                return
+
+            if buy_pct < MIN_BUY_PRESSURE:
+                print("Buy rejected - weak buyers:", symbol)
+                return
+
+            if not BUY_RSI_MIN <= rsi <= BUY_RSI_MAX:
+                print("Buy rejected - RSI:", symbol, rsi)
+                return
+
+        # فیلتر فروش
+        elif pivot["side"] == "SELL":
+
+            if pivot["distance"] > MAX_SELL_DISTANCE:
+                print("Sell rejected - too far from top:", symbol)
+                return
+
+            if sell_pct < MIN_SELL_PRESSURE:
+                print("Sell rejected - weak sellers:", symbol)
+                return
+
+            if not SELL_RSI_MIN <= rsi <= SELL_RSI_MAX:
+                print("Sell rejected - RSI:", symbol, rsi)
+                return
 
         alert_key = (
-            symbol + "_" + pivot["side"] + "_" + str(pivot["time"])
+            symbol
+            + "_"
+            + pivot["side"]
+            + "_"
+            + str(pivot["time"])
         )
 
         if state.get(alert_key):
@@ -466,7 +568,12 @@ def process_market(market, state):
             return
 
         message = make_message(
-            market, candles, pivot, pressure, ratio, change
+            market,
+            candles,
+            pivot,
+            pressure,
+            ratio,
+            change
         )
 
         if send_telegram(message):
@@ -491,6 +598,7 @@ def main():
         time.sleep(REQUEST_DELAY)
 
     save_state(state)
+
     print("Scan finished")
 
 
