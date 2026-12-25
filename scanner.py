@@ -4,10 +4,14 @@ import json
 import logging
 import requests
 import math
-from datetime import datetime
+import re
+import hashlib
+import xml.etree.ElementTree as ET
+from email.utils import parsedate_to_datetime
+from datetime import datetime, timezone, timedelta
 
 # ==========================================
-# تنظیمات
+# طھظ†ط¸غŒظ…ط§طھ
 # ==========================================
 
 NOBITEX = "https://apiv2.nobitex.ir"
@@ -77,7 +81,7 @@ session.headers.update({"User-Agent": "Nobitex-Scanner/4.0"})
 
 
 # ==========================================
-# ابزارهای عمومی
+# ط§ط¨ط²ط§ط±ظ‡ط§غŒ ط¹ظ…ظˆظ…غŒ
 # ==========================================
 
 def api_get(url, params=None, timeout=15):
@@ -164,8 +168,228 @@ def has_recent_opposite_signal(
     return False
 
 
+
+
 # ==========================================
-# دریافت داده‌ها
+# ط§ط®ط¨ط§ط± ظ…ط±طھط¨ط· ط±ظ…ط²ط§ط±ط²ظ‡ط§ (RSS)
+# ==========================================
+
+NEWS_FEEDS = [
+    "https://cointelegraph.com/rss",
+    "https://www.coindesk.com/arc/outboundfeeds/rss/",
+]
+NEWS_MAX_AGE_HOURS = 24
+NEWS_MAX_ITEMS_PER_COIN = 2
+NEWS_SUMMARY_MAX_CHARS = 320
+
+COIN_NAMES = {
+    "BTC": ["bitcoin"],
+    "ETH": ["ethereum", "ether"],
+    "BNB": ["bnb", "binance coin"],
+    "XRP": ["ripple", "xrp"],
+    "SOL": ["solana"],
+    "ADA": ["cardano"],
+    "DOGE": ["dogecoin"],
+    "TRX": ["tron"],
+    "TON": ["toncoin", "the open network"],
+    "AVAX": ["avalanche"],
+    "DOT": ["polkadot"],
+    "LINK": ["chainlink"],
+    "LTC": ["litecoin"],
+    "BCH": ["bitcoin cash"],
+    "ETC": ["ethereum classic"],
+    "ATOM": ["cosmos"],
+    "NEAR": ["near protocol"],
+    "APT": ["aptos"],
+    "ARB": ["arbitrum"],
+    "OP": ["optimism"],
+    "SUI": ["sui"],
+    "SHIB": ["shiba inu"],
+    "PEPE": ["pepe"],
+    "FIL": ["filecoin"],
+    "ICP": ["internet computer"],
+    "INJ": ["injective"],
+    "AAVE": ["aave"],
+    "UNI": ["uniswap"],
+    "MKR": ["maker"],
+    "XLM": ["stellar"],
+    "XMR": ["monero"],
+    "HBAR": ["hedera"],
+    "VET": ["vechain"],
+    "ALGO": ["algorand"],
+    "FTM": ["fantom"],
+    "MATIC": ["polygon"],
+    "POL": ["polygon"],
+    "EOS": ["eos"],
+    "XTZ": ["tezos"],
+    "SAND": ["the sandbox"],
+    "MANA": ["decentraland"],
+    "GRT": ["the graph"],
+    "RUNE": ["thorchain"],
+    "CRV": ["curve"],
+    "COMP": ["compound"],
+    "SNX": ["synthetix"],
+    "DYDX": ["dydx"],
+    "WIF": ["dogwifhat"],
+    "BONK": ["bonk"],
+    "FLOKI": ["floki"],
+    "JUP": ["jupiter"],
+    "TIA": ["celestia"],
+    "SEI": ["sei"],
+    "ONDO": ["ondo"],
+    "PENDLE": ["pendle"],
+    "RENDER": ["render", "render network"],
+    "FET": ["fetch.ai", "artificial superintelligence alliance"],
+    "QNT": ["quant network"],
+    "KAS": ["kaspa"],
+    "ZEC": ["zcash"],
+    "DASH": ["dash"],
+    "ENS": ["ethereum name service"],
+    "IMX": ["immutable"],
+    "STX": ["stacks"],
+    "LDO": ["lido"],
+    "EGLD": ["multiversx"],
+    "THETA": ["theta network"],
+    "AXS": ["axie infinity"],
+    "GALA": ["gala games"],
+    "FLOW": ["flow blockchain"],
+    "MINA": ["mina protocol"],
+    "IOTA": ["iota"],
+    "KAVA": ["kava"],
+    "ROSE": ["oasis network"],
+    "ZIL": ["zilliqa"],
+    "ENJ": ["enjin"],
+    "CHZ": ["chiliz"],
+    "BAT": ["basic attention token"],
+    "1INCH": ["1inch"],
+    "CAKE": ["pancakeswap"],
+    "YFI": ["yearn.finance"],
+    "FTT": ["ftx token"],
+    "LUNC": ["terra luna classic"],
+    "USTC": ["terrausd classic"],
+}
+
+def _clean_news_text(value):
+    if not value:
+        return ""
+    value = re.sub(r"<[^>]+>", " ", str(value))
+    value = html.unescape(value)
+    return re.sub(r"\s+", " ", value).strip()
+
+
+def fetch_crypto_news():
+    """Fetch RSS news once per scan run. Failure never interrupts market scanning."""
+    items = []
+    seen = set()
+    now = datetime.now(timezone.utc)
+    cutoff = now - timedelta(hours=NEWS_MAX_AGE_HOURS)
+
+    for feed_url in NEWS_FEEDS:
+        try:
+            response = session.get(feed_url, timeout=12)
+            response.raise_for_status()
+            root = ET.fromstring(response.content)
+
+            for item in root.iter():
+                tag = item.tag.split("}")[-1].lower()
+                if tag not in ("item",):
+                    continue
+
+                fields = {}
+                for child in list(item):
+                    key = child.tag.split("}")[-1].lower()
+                    if key == "link" and child.text:
+                        fields[key] = child.text.strip()
+                    elif key in ("title", "description", "summary", "pubdate", "published", "content:encoded"):
+                        fields[key] = child.text or ""
+
+                title = _clean_news_text(fields.get("title", ""))
+                summary = _clean_news_text(
+                    fields.get("description") or fields.get("summary") or
+                    fields.get("content:encoded") or ""
+                )
+                link = fields.get("link", "")
+                date_text = fields.get("pubdate") or fields.get("published") or ""
+
+                if not title or not link:
+                    continue
+
+                try:
+                    published = parsedate_to_datetime(date_text)
+                    if published.tzinfo is None:
+                        published = published.replace(tzinfo=timezone.utc)
+                    published = published.astimezone(timezone.utc)
+                except Exception:
+                    # طھط§ط±غŒط® ظ†ط§ظ…ط¹طھط¨ط± ط±ط§ ظˆط§ط±ط¯ ط®ط¨ط±ظ‡ط§غŒ طھط§ط²ظ‡ ظ†ظ…غŒâ€Œع©ظ†غŒظ….
+                    continue
+
+                if published < cutoff or published > now + timedelta(hours=1):
+                    continue
+
+                fingerprint = hashlib.sha256(
+                    (link or title).encode("utf-8")
+                ).hexdigest()[:16]
+                if fingerprint in seen:
+                    continue
+                seen.add(fingerprint)
+
+                items.append({
+                    "title": title[:220],
+                    "summary": summary[:NEWS_SUMMARY_MAX_CHARS],
+                    "link": link,
+                    "published": published.isoformat(),
+                    "id": fingerprint,
+                    "search_text": (title + " " + summary).lower(),
+                })
+
+        except Exception as exc:
+            logging.warning("News feed unavailable (%s): %s", feed_url, exc)
+
+    items.sort(key=lambda x: x["published"], reverse=True)
+    return items
+
+
+def get_relevant_news(market, news_items, state):
+    """Return fresh, symbol-relevant, not-yet-sent news for this market."""
+    if not news_items:
+        return [], []
+
+    symbol = market["name"].upper()
+    names = COIN_NAMES.get(symbol, [])
+    # Ticker-only matching is limited to symbols with at least 3 characters.
+    ticker_pattern = (
+        re.compile(r"(?<![A-Z0-9])" + re.escape(symbol) + r"(?![A-Z0-9])", re.I)
+        if len(symbol) >= 3 else None
+    )
+
+    result = []
+    state_updates = []
+    for item in news_items:
+        haystack = item["search_text"]
+        matched = bool(ticker_pattern and ticker_pattern.search(haystack))
+        if not matched:
+            for coin_name in names:
+                if re.search(r"(?<![a-z0-9])" + re.escape(coin_name.lower()) + r"(?![a-z0-9])", haystack):
+                    matched = True
+                    break
+
+        if not matched:
+            continue
+
+        key = "NEWS_" + symbol + "_" + item["id"]
+        if state.get(key):
+            continue
+
+        result.append(item)
+        state_updates.append((key, True))
+        if len(result) >= NEWS_MAX_ITEMS_PER_COIN:
+            break
+
+    return result, state_updates
+
+
+# ==========================================
+# ط¯ط±غŒط§ظپطھ ط¯ط§ط¯ظ‡â€Œظ‡ط§
 # ==========================================
 
 def get_markets():
@@ -238,7 +462,7 @@ def get_candles(symbol):
                 "volume": float(data["v"][i])
             })
 
-        # حذف کندل در حال تشکیل
+        # ط­ط°ظپ ع©ظ†ط¯ظ„ ط¯ط± ط­ط§ظ„ طھط´ع©غŒظ„
         if len(candles) > 1:
             candles = candles[:-1]
 
@@ -349,7 +573,7 @@ def volume_analysis(candles):
 
 
 # ==========================================
-# ایچیموکو
+# ط§غŒع†غŒظ…ظˆع©ظˆ
 # ==========================================
 
 def calculate_ichimoku_lines(candles):
@@ -403,14 +627,14 @@ def detect_ichimoku_touch(candles):
             "event": event,
             "tenkan": current["tenkan"],
             "kijun": current["kijun"],
-            "direction": "تماس و هم‌پوشانی"
+            "direction": "طھظ…ط§ط³ ظˆ ظ‡ظ…â€Œظ¾ظˆط´ط§ظ†غŒ"
         }
 
     if (
         not previous_touch
         and previous_diff * current_diff < 0
     ):
-        direction = "صعودی" if current_diff > 0 else "نزولی"
+        direction = "طµط¹ظˆط¯غŒ" if current_diff > 0 else "ظ†ط²ظˆظ„غŒ"
 
         return {
             "event": "cross",
@@ -424,24 +648,24 @@ def detect_ichimoku_touch(candles):
 
 def make_ichimoku_message(market, price, info):
     event_names = {
-        "cross": "تقاطع و عبور خطوط",
-        "touch": "برخورد و تماس خطوط",
-        "overlap": "روی‌هم‌افتادن خطوط"
+        "cross": "طھظ‚ط§ط·ط¹ ظˆ ط¹ط¨ظˆط± ط®ط·ظˆط·",
+        "touch": "ط¨ط±ط®ظˆط±ط¯ ظˆ طھظ…ط§ط³ ط®ط·ظˆط·",
+        "overlap": "ط±ظˆغŒâ€Œظ‡ظ…â€Œط§ظپطھط§ط¯ظ† ط®ط·ظˆط·"
     }
 
     return (
-        "⚡ هشدار ایچیموکو\n"
-        f"💎 {market['name']}/USDT\n"
-        f"💵 قیمت: {price:.6g}\n"
-        f"📍 وضعیت: {event_names.get(info['event'], 'تغییر خطوط')}\n"
-        f"📊 جهت: {info['direction']}\n"
-        f"🔹 تنکان‌سن: {info['tenkan']:.6g}\n"
-        f"🔹 کیجون‌سن: {info['kijun']:.6g}"
+        "âڑ، ظ‡ط´ط¯ط§ط± ط§غŒع†غŒظ…ظˆع©ظˆ\n"
+        f"ًں’ژ {market['name']}/USDT\n"
+        f"ًں’µ ظ‚غŒظ…طھ: {price:.6g}\n"
+        f"ًں“چ ظˆط¶ط¹غŒطھ: {event_names.get(info['event'], 'طھط؛غŒغŒط± ط®ط·ظˆط·')}\n"
+        f"ًں“ٹ ط¬ظ‡طھ: {info['direction']}\n"
+        f"ًں”¹ طھظ†ع©ط§ظ†â€Œط³ظ†: {info['tenkan']:.6g}\n"
+        f"ًں”¹ ع©غŒط¬ظˆظ†â€Œط³ظ†: {info['kijun']:.6g}"
     )
 
 
 # ==========================================
-# نمودار قدرت خرید/فروش
+# ظ†ظ…ظˆط¯ط§ط± ظ‚ط¯ط±طھ ط®ط±غŒط¯/ظپط±ظˆط´
 # ==========================================
 
 def pressure_left_right_chart(pressure):
@@ -454,28 +678,28 @@ def pressure_left_right_chart(pressure):
     left_len = max(1, min(10, int(round(sell_p / 10))))
     right_len = max(1, min(10, int(round(buy_p / 10))))
 
-    left_bar = "🔴" * left_len
-    right_bar = "🟢" * right_len
+    left_bar = "ًں”´" * left_len
+    right_bar = "ًںں¢" * right_len
 
     if buy_p >= 70:
-        status = "🟢 فشار خرید قوی"
+        status = "ًںں¢ ظپط´ط§ط± ط®ط±غŒط¯ ظ‚ظˆغŒ"
     elif sell_p >= 70:
-        status = "🔴 فشار فروش قوی"
+        status = "ًں”´ ظپط´ط§ط± ظپط±ظˆط´ ظ‚ظˆغŒ"
     elif buy_p > sell_p:
-        status = "🟢 خریداران غالب"
+        status = "ًںں¢ ط®ط±غŒط¯ط§ط±ط§ظ† ط؛ط§ظ„ط¨"
     else:
-        status = "🔴 فروشندگان غالب"
+        status = "ًں”´ ظپط±ظˆط´ظ†ط¯ع¯ط§ظ† ط؛ط§ظ„ط¨"
 
     return (
-        f"🔴 فروشنده: {sell_p:.1f}٪\n"
-        f"🟢 خریدار: {buy_p:.1f}٪\n"
-        f"{left_bar}┃{right_bar}\n"
+        f"ًں”´ ظپط±ظˆط´ظ†ط¯ظ‡: {sell_p:.1f}ظھ\n"
+        f"ًںں¢ ط®ط±غŒط¯ط§ط±: {buy_p:.1f}ظھ\n"
+        f"{left_bar}â”ƒ{right_bar}\n"
         f"{status}"
     )
 
 
 # ==========================================
-# سقف/کف Swing
+# ط³ظ‚ظپ/ع©ظپ Swing
 # ==========================================
 
 def detect_swing_points(candles):
@@ -555,7 +779,7 @@ def get_swing_signal(candles):
             return {
                 "direction": "SELL",
                 "swing_price": last_high["price"],
-                "swing_type": "سقف محلی (Swing High)",
+                "swing_type": "ط³ظ‚ظپ ظ…ط­ظ„غŒ (Swing High)",
                 "distance_pct": abs(d)
             }
 
@@ -574,7 +798,7 @@ def get_swing_signal(candles):
             return {
                 "direction": "BUY",
                 "swing_price": last_low["price"],
-                "swing_type": "کف محلی (Swing Low)",
+                "swing_type": "ع©ظپ ظ…ط­ظ„غŒ (Swing Low)",
                 "distance_pct": d
             }
 
@@ -582,7 +806,7 @@ def get_swing_signal(candles):
 
 
 # ==========================================
-# پامپ/دامپ و پیش‌بینی
+# ظ¾ط§ظ…ظ¾/ط¯ط§ظ…ظ¾ ظˆ ظ¾غŒط´â€Œط¨غŒظ†غŒ
 # ==========================================
 
 def detect_pump(candles, ratio, pressure):
@@ -613,12 +837,12 @@ def detect_pump(candles, ratio, pressure):
         and pressure["buy_pressure"] >= 60
     ):
         sev = (
-            "شدید 🔥🔥🔥"
+            "ط´ط¯غŒط¯ ًں”¥ًں”¥ًں”¥"
             if gain >= 15 or ratio >= 6
             else (
-                "متوسط 🔥🔥"
+                "ظ…طھظˆط³ط· ًں”¥ًں”¥"
                 if gain >= 10 or ratio >= 4
-                else "خفیف 🔥"
+                else "ط®ظپغŒظپ ًں”¥"
             )
         )
 
@@ -659,15 +883,15 @@ def detect_dump(candles, ratio, pressure):
 
     if flash or normal:
         sev = (
-            "ریزش ناگهانی ⚡⚡⚡"
+            "ط±غŒط²ط´ ظ†ط§ع¯ظ‡ط§ظ†غŒ âڑ،âڑ،âڑ،"
             if flash
             else (
-                "شدید 🔥🔥🔥"
+                "ط´ط¯غŒط¯ ًں”¥ًں”¥ًں”¥"
                 if drop <= -15 or ratio >= 6
                 else (
-                    "متوسط 🔥🔥"
+                    "ظ…طھظˆط³ط· ًں”¥ًں”¥"
                     if drop <= -10 or ratio >= 4
-                    else "خفیف 🔥"
+                    else "ط®ظپغŒظپ ًں”¥"
                 )
             )
         )
@@ -784,21 +1008,21 @@ def detect_suspicious_volume(candles, pressure, ratio):
     net = pressure["net"]
 
     level = (
-        "⚠️ بحرانی"
+        "âڑ ï¸ڈ ط¨ط­ط±ط§ظ†غŒ"
         if ratio >= CRITICAL_VOL_RATIO
-        else "⚠️ مشکوک"
+        else "âڑ ï¸ڈ ظ…ط´ع©ظˆع©"
     )
 
     if net > 0 and bp >= 60:
-        side = "🟢 حجم مشکوک خرید (ورود پول)"
+        side = "ًںں¢ ط­ط¬ظ… ظ…ط´ع©ظˆع© ط®ط±غŒط¯ (ظˆط±ظˆط¯ ظ¾ظˆظ„)"
     elif net < 0 and sp >= 60:
-        side = "🔴 حجم مشکوک فروش (خروج پول)"
+        side = "ًں”´ ط­ط¬ظ… ظ…ط´ع©ظˆع© ظپط±ظˆط´ (ط®ط±ظˆط¬ ظ¾ظˆظ„)"
     elif is_bullish and bp >= 50:
-        side = "🟢 حجم مشکوک در جهت خرید"
+        side = "ًںں¢ ط­ط¬ظ… ظ…ط´ع©ظˆع© ط¯ط± ط¬ظ‡طھ ط®ط±غŒط¯"
     elif not is_bullish and sp >= 50:
-        side = "🔴 حجم مشکوک در جهت فروش"
+        side = "ًں”´ ط­ط¬ظ… ظ…ط´ع©ظˆع© ط¯ط± ط¬ظ‡طھ ظپط±ظˆط´"
     else:
-        side = "🟡 حجم مشکوک دوطرفه"
+        side = "ًںں، ط­ط¬ظ… ظ…ط´ع©ظˆع© ط¯ظˆط·ط±ظپظ‡"
 
     return {
         "level": level,
@@ -808,7 +1032,7 @@ def detect_suspicious_volume(candles, pressure, ratio):
 
 
 # ==========================================
-# حمایت/مقاومت و اهداف
+# ط­ظ…ط§غŒطھ/ظ…ظ‚ط§ظˆظ…طھ ظˆ ط§ظ‡ط¯ط§ظپ
 # ==========================================
 
 def find_pivot_levels(candles):
@@ -978,7 +1202,7 @@ def calculate_targets_and_stop(candles, price, direction, swing_price):
 
 
 # ==========================================
-# ساخت پیام یکپارچه برای هر ارز
+# ط³ط§ط®طھ ظ¾غŒط§ظ… غŒع©ظ¾ط§ط±ع†ظ‡ ط¨ط±ط§غŒ ظ‡ط± ط§ط±ط²
 # ==========================================
 
 def make_combined_message(
@@ -986,53 +1210,63 @@ def make_combined_message(
     candles,
     pressure,
     ratio,
-    signals
+    signals,
+    ichimoku_info=None,
+    news_items=None
 ):
     price = candles[-1]["close"]
 
     lines = [
-        f"🔔 {market['name']}/USDT",
-        f"💵 قیمت: {price:.6g}",
-        f"📊 تغییر روزانه: {market['day_change']:+.2f}٪",
-        f"📦 حجم: {ratio:.2f}x میانگین"
+        f"ًں”” {market['name']}/USDT",
+        f"ًں’µ ظ‚غŒظ…طھ: {price:.6g}",
+        f"ًں“ٹ طھط؛غŒغŒط± ط±ظˆط²ط§ظ†ظ‡: {market['day_change']:+.2f}ظھ",
+        f"ًں“¦ ط­ط¬ظ…: {ratio:.2f}x ظ…غŒط§ظ†ع¯غŒظ†"
     ]
 
     if is_valid_pressure(pressure):
         lines.extend([
             "",
-            f"🟢 خرید: {pressure['buy_pressure']:.1f}٪"
-            f" | 🔴 فروش: {pressure['sell_pressure']:.1f}٪",
-            f"💰 جریان خالص: {pressure['net']:+,.0f} USDT"
+            f"ًںں¢ ط®ط±غŒط¯: {pressure['buy_pressure']:.1f}ظھ"
+            f" | ًں”´ ظپط±ظˆط´: {pressure['sell_pressure']:.1f}ظھ",
+            f"ًں’° ط¬ط±غŒط§ظ† ط®ط§ظ„طµ: {pressure['net']:+,.0f} USDT"
         ])
 
-    lines.extend(["", "📌 هشدارها:"])
+    lines.extend(["", "ًں“Œ ظ‡ط´ط¯ط§ط±ظ‡ط§:"])
 
     for item in signals:
-        lines.append("• " + item)
+        lines.append("â€¢ " + item)
 
     if not signals:
-        lines.append("• موردی ثبت نشد")
+        lines.append("â€¢ ظ…ظˆط±ط¯غŒ ط«ط¨طھ ظ†ط´ط¯")
 
-    # اطلاعات ایچیموکو
-    ichimoku = signals.get("ichimoku_info") if isinstance(signals, dict) else None
-
-    if ichimoku:
+    # ط§ط·ظ„ط§ط¹ط§طھ ط§غŒع†غŒظ…ظˆع©ظˆ
+    if ichimoku_info:
         lines.extend([
             "",
-            "☁️ ایچیموکو:",
-            f"• وضعیت: {ichimoku['direction']}",
-            f"• تنکان: {ichimoku['tenkan']:.6g}",
-            f"• کیجون: {ichimoku['kijun']:.6g}"
+            "âکپï¸ڈ ط§غŒع†غŒظ…ظˆع©ظˆ:",
+            f"â€¢ ظˆط¶ط¹غŒطھ: {ichimoku_info['direction']}",
+            f"â€¢ طھظ†ع©ط§ظ†: {ichimoku_info['tenkan']:.6g}",
+            f"â€¢ ع©غŒط¬ظˆظ†: {ichimoku_info['kijun']:.6g}"
         ])
+
+    # ط®ط¨ط± ظپظ‚ط· ط¨ظ‡ ظ¾غŒط§ظ… ظ‡ط´ط¯ط§ط± طھع©ظ†غŒع©ط§ظ„ ظ‡ظ…ط§ظ† ط§ط±ط² ط§ط¶ط§ظپظ‡ ظ…غŒâ€Œط´ظˆط¯.
+    if news_items:
+        lines.extend(["", "ًں“° ط®ظ„ط§طµظ‡ ط§ط®ط¨ط§ط± ظ…ط±طھط¨ط·:"])
+        for item in news_items:
+            lines.append("â€¢ " + item["title"])
+            if item.get("summary"):
+                lines.append("  " + item["summary"])
+            if item.get("link"):
+                lines.append("  " + item["link"])
 
     return "\n".join(lines)
 
 
 # ==========================================
-# اسکن هر بازار - ارسال فقط یک پیام
+# ط§ط³ع©ظ† ظ‡ط± ط¨ط§ط²ط§ط± - ط§ط±ط³ط§ظ„ ظپظ‚ط· غŒع© ظ¾غŒط§ظ…
 # ==========================================
 
-def scan_market(market, state):
+def scan_market(market, state, news_items=None):
     symbol = market["symbol"]
     candles = get_candles(symbol)
 
@@ -1052,7 +1286,7 @@ def scan_market(market, state):
     ichimoku_key = symbol + "_ICHIMOKU_TOUCH"
     ichimoku_info = None
 
-    # ایچیموکو مستقل از فشار خرید و فروش
+    # ط§غŒع†غŒظ…ظˆع©ظˆ ظ…ط³طھظ‚ظ„ ط§ط² ظپط´ط§ط± ط®ط±غŒط¯ ظˆ ظپط±ظˆط´
     ichimoku = detect_ichimoku_touch(candles)
 
     if ichimoku:
@@ -1060,14 +1294,14 @@ def scan_market(market, state):
             ichimoku_info = ichimoku
 
             event_names = {
-                "cross": "تقاطع خطوط",
-                "touch": "تماس خطوط",
-                "overlap": "هم‌پوشانی خطوط"
+                "cross": "طھظ‚ط§ط·ط¹ ط®ط·ظˆط·",
+                "touch": "طھظ…ط§ط³ ط®ط·ظˆط·",
+                "overlap": "ظ‡ظ…â€Œظ¾ظˆط´ط§ظ†غŒ ط®ط·ظˆط·"
             }
 
             messages.append(
-                "☁️ ایچیموکو: "
-                + event_names.get(ichimoku["event"], "تغییر خطوط")
+                "âکپï¸ڈ ط§غŒع†غŒظ…ظˆع©ظˆ: "
+                + event_names.get(ichimoku["event"], "طھط؛غŒغŒط± ط®ط·ظˆط·")
                 + " - "
                 + ichimoku["direction"]
             )
@@ -1076,7 +1310,7 @@ def scan_market(market, state):
     else:
         state[ichimoku_key] = False
 
-    # سایر تحلیل‌ها به فشار معتبر نیاز دارند
+    # ط³ط§غŒط± طھط­ظ„غŒظ„â€Œظ‡ط§ ط¨ظ‡ ظپط´ط§ط± ظ…ط¹طھط¨ط± ظ†غŒط§ط² ط¯ط§ط±ظ†ط¯
     pressure = trade_pressure(symbol)
 
     if is_valid_pressure(pressure):
@@ -1097,9 +1331,9 @@ def scan_market(market, state):
                 )
             ):
                 messages.append(
-                    f"سقف/کف: {swing['swing_type']} "
-                    f"| جهت: {direction} "
-                    f"| فاصله: {swing['distance_pct']:.2f}٪"
+                    f"ط³ظ‚ظپ/ع©ظپ: {swing['swing_type']} "
+                    f"| ط¬ظ‡طھ: {direction} "
+                    f"| ظپط§طµظ„ظ‡: {swing['distance_pct']:.2f}ظھ"
                 )
 
                 state_updates.append((key, now))
@@ -1112,8 +1346,8 @@ def scan_market(market, state):
 
             if now - state.get(key, 0) >= MIN_PUMP_DUMP_GAP:
                 messages.append(
-                    f"🚀 پامپ: رشد {pump['gain_pct']:.2f}٪ "
-                    f"| شدت: {pump['severity']}"
+                    f"ًںڑ€ ظ¾ط§ظ…ظ¾: ط±ط´ط¯ {pump['gain_pct']:.2f}ظھ "
+                    f"| ط´ط¯طھ: {pump['severity']}"
                 )
                 state_updates.append((key, now))
 
@@ -1125,8 +1359,8 @@ def scan_market(market, state):
 
             if now - state.get(key, 0) >= MIN_PUMP_DUMP_GAP:
                 messages.append(
-                    f"📉 دامپ: افت {dump['drop_pct']:.2f}٪ "
-                    f"| شدت: {dump['severity']}"
+                    f"ًں“‰ ط¯ط§ظ…ظ¾: ط§ظپطھ {dump['drop_pct']:.2f}ظھ "
+                    f"| ط´ط¯طھ: {dump['severity']}"
                 )
                 state_updates.append((key, now))
 
@@ -1138,8 +1372,8 @@ def scan_market(market, state):
 
             if now - state.get(key, 0) >= MIN_PRE_GAP:
                 messages.append(
-                    f"⚡ احتمال قبل از پامپ "
-                    f"| اطمینان: {pre_pump['confidence']}٪"
+                    f"âڑ، ط§ط­طھظ…ط§ظ„ ظ‚ط¨ظ„ ط§ط² ظ¾ط§ظ…ظ¾ "
+                    f"| ط§ط·ظ…غŒظ†ط§ظ†: {pre_pump['confidence']}ظھ"
                 )
                 state_updates.append((key, now))
 
@@ -1151,12 +1385,12 @@ def scan_market(market, state):
 
             if now - state.get(key, 0) >= MIN_PRE_GAP:
                 messages.append(
-                    f"⚡ احتمال قبل از دامپ "
-                    f"| اطمینان: {pre_dump['confidence']}٪"
+                    f"âڑ، ط§ط­طھظ…ط§ظ„ ظ‚ط¨ظ„ ط§ط² ط¯ط§ظ…ظ¾ "
+                    f"| ط§ط·ظ…غŒظ†ط§ظ†: {pre_dump['confidence']}ظھ"
                 )
                 state_updates.append((key, now))
 
-        # حجم مشکوک
+        # ط­ط¬ظ… ظ…ط´ع©ظˆع©
         sus_vol = detect_suspicious_volume(candles, pressure, ratio)
 
         if sus_vol:
@@ -1164,32 +1398,40 @@ def scan_market(market, state):
 
             if now - state.get(key, 0) >= MIN_SUSPICIOUS_GAP:
                 messages.append(
-                    f"📊 حجم مشکوک: {sus_vol['side']} "
-                    f"| سطح: {sus_vol['level']} "
-                    f"| نسبت حجم: {ratio:.2f}x"
+                    f"ًں“ٹ ط­ط¬ظ… ظ…ط´ع©ظˆع©: {sus_vol['side']} "
+                    f"| ط³ط·ط­: {sus_vol['level']} "
+                    f"| ظ†ط³ط¨طھ ط­ط¬ظ…: {ratio:.2f}x"
                 )
                 state_updates.append((key, now))
 
-    # اگر هیچ هشداری وجود ندارد، پیام ارسال نشود
+    # ط®ط¨ط± ط¨ظ‡â€Œطھظ†ظ‡ط§غŒغŒ ظ‡ط´ط¯ط§ط± ظ†ظ…غŒâ€Œط³ط§ط²ط¯ط› ظپظ‚ط· ع©ظ†ط§ط± ظ‡ط´ط¯ط§ط± طھع©ظ†غŒع©ط§ظ„ ط§ط±ط³ط§ظ„ ظ…غŒâ€Œط´ظˆط¯.
     if not messages:
         return
 
-    # ساخت یک پیام برای تمام هشدارهای همین ارز
+    relevant_news, news_state_updates = get_relevant_news(
+        market,
+        news_items or [],
+        state
+    )
+
+    # ط³ط§ط®طھ غŒع© ظ¾غŒط§ظ… ط¨ط±ط§غŒ طھظ…ط§ظ… ظ‡ط´ط¯ط§ط±ظ‡ط§غŒ ظ‡ظ…غŒظ† ط§ط±ط²
     message = make_combined_message(
         market,
         candles,
         pressure,
         ratio,
-        messages
+        messages,
+        ichimoku_info=ichimoku_info,
+        news_items=relevant_news
     )
 
     if send_telegram(message):
-        for key, value in state_updates:
+        for key, value in state_updates + news_state_updates:
             state[key] = value
 
 
 # ==========================================
-# اجرای اسکنر
+# ط§ط¬ط±ط§غŒ ط§ط³ع©ظ†ط±
 # ==========================================
 
 def main():
@@ -1207,12 +1449,20 @@ def main():
             logging.warning("No markets received.")
             return
 
+        # ط¯ط±غŒط§ظپطھ ط®ط¨ط± ظپظ‚ط· غŒع©â€Œط¨ط§ط± ط¯ط± ظ‡ط± ط§ط¬ط±ط§غŒ ط§ط³ع©ظ†ط±ط› ط®ط·ط§غŒ RSS ط§ط³ع©ظ† ط¨ط§ط²ط§ط± ط±ط§ ظ…طھظˆظ‚ظپ ظ†ظ…غŒâ€Œع©ظ†ط¯.
+        try:
+            news_items = fetch_crypto_news()
+            logging.info("Fresh crypto news loaded: %s", len(news_items))
+        except Exception:
+            logging.exception("News fetch failed; continuing without news.")
+            news_items = []
+
         total = len(markets)
         completed = 0
 
         for market in markets:
             try:
-                scan_market(market, state)
+                scan_market(market, state, news_items)
                 completed += 1
 
                 logging.info(
