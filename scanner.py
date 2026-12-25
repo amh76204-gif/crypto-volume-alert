@@ -1,3 +1,4 @@
+
 import os
 import time
 import json
@@ -304,6 +305,9 @@ def text_volume_chart(candles):
 # ==========================================
 
 def trade_pressure(symbol):
+    # اصلاح نماد برای API معاملات نوبیتکس
+    symbol = symbol.replace("-", "").upper()
+
     data = api_get(
         NOBITEX + "/v2/trades/" + symbol,
         timeout=12
