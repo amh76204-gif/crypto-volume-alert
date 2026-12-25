@@ -1195,37 +1195,44 @@ def main():
     state = load_state()
     logging.info("Scanner started.")
 
-    while True:
-        try:
-            markets = get_markets()
+    try:
+        markets = get_markets()
 
-            if not markets:
-                logging.warning("No markets received.")
-                time.sleep(30)
-                continue
+        if not markets:
+            logging.warning("No markets received.")
+            return
 
-            for market in markets:
-                try:
-                    scan_market(market, state)
-                    time.sleep(SCAN_DELAY)
+        total = len(markets)
+        completed = 0
 
-                except Exception:
-                    logging.exception(
-                        "Scan error for %s",
-                        market["symbol"]
-                    )
+        for market in markets:
+            try:
+                scan_market(market, state)
+                completed += 1
+                logging.info(
+                    "Scanned %s/%s: %s",
+                    completed,
+                    total,
+                    market["symbol"]
+                )
+            except Exception:
+                logging.exception(
+                    "Scan error for %s",
+                    market["symbol"]
+                )
+            finally:
+                save_state(state)
+                time.sleep(SCAN_DELAY)
 
-            save_state(state)
+        logging.info(
+            "Scan completed. Markets: %s/%s",
+            completed,
+            total
+        )
 
-            logging.info(
-                "Scan completed. Markets: %s",
-                len(markets)
-            )
-
-        except Exception:
-            logging.exception("Main loop error")
-
-        time.sleep(60)
+    except Exception:
+        logging.exception("Main loop error")
+        save_state(state)
 
 
 if __name__ == "__main__":
