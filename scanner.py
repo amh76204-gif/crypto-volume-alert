@@ -69,6 +69,11 @@ SUSPICIOUS_VOL_RATIO = 2.0
 CRITICAL_VOL_RATIO = 4.0
 MIN_SUSPICIOUS_GAP = 1800
 
+# ایچیموکو
+ICHIMOKU_TENKAN_PERIOD = 9
+ICHIMOKU_KIJUN_PERIOD = 26
+ICHIMOKU_TOLERANCE = 1e-10
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(levelname)s - %(message)s"
@@ -110,6 +115,7 @@ def send_telegram(message):
             timeout=20
         )
 
+        r.raise_for_status()
         res = r.json()
 
         if not res.get("ok"):
@@ -239,6 +245,7 @@ def get_candles(symbol):
                 "volume": float(data["v"][i])
             })
 
+        # حذف کندل در حال تشکیل
         if len(candles) > 1:
             candles = candles[:-1]
 
@@ -346,6 +353,118 @@ def volume_analysis(candles):
         return 0.0
 
     return recent / avg
+
+
+# ==========================================
+# ایچیموکو: تماس، هم‌پوشانی و تقاطع
+# ==========================================
+
+def calculate_ichimoku_lines(candles):
+    if len(candles) < ICHIMOKU_KIJUN_PERIOD:
+        return None
+
+    tenkan_period = ICHIMOKU_TENKAN_PERIOD
+    kijun_period = ICHIMOKU_KIJUN_PERIOD
+
+    tenkan_high = max(
+        c["high"] for c in candles[-tenkan_period:]
+    )
+    tenkan_low = min(
+        c["low"] for c in candles[-tenkan_period:]
+    )
+
+    kijun_high = max(
+        c["high"] for c in candles[-kijun_period:]
+    )
+    kijun_low = min(
+        c["low"] for c in candles[-kijun_period:]
+    )
+
+    tenkan = (tenkan_high + tenkan_low) / 2
+    kijun = (kijun_high + kijun_low) / 2
+
+    return {
+        "tenkan": tenkan,
+        "kijun": kijun,
+        "difference": tenkan - kijun
+    }
+
+
+def detect_ichimoku_touch(candles):
+    if len(candles) < ICHIMOKU_KIJUN_PERIOD + 1:
+        return None
+
+    previous = calculate_ichimoku_lines(candles[:-1])
+    current = calculate_ichimoku_lines(candles)
+
+    if not previous or not current:
+        return None
+
+    previous_diff = previous["difference"]
+    current_diff = current["difference"]
+
+    tolerance = max(
+        abs(current["kijun"]) * ICHIMOKU_TOLERANCE,
+        1e-12
+    )
+
+    previous_touch = abs(previous_diff) <= tolerance
+    current_touch = abs(current_diff) <= tolerance
+
+    # حالت اول: خطوط در کندل فعلی روی هم افتاده‌اند
+    if current_touch:
+        if previous_touch:
+            event = "overlap"
+        else:
+            event = "touch"
+
+        return {
+            "event": event,
+            "tenkan": current["tenkan"],
+            "kijun": current["kijun"],
+            "direction": "تماس و هم‌پوشانی"
+        }
+
+    # حالت دوم: خطوط از یکدیگر عبور کرده‌اند
+    if (
+        not previous_touch
+        and previous_diff * current_diff < 0
+    ):
+        direction = (
+            "صعودی"
+            if current_diff > 0
+            else "نزولی"
+        )
+
+        return {
+            "event": "cross",
+            "tenkan": current["tenkan"],
+            "kijun": current["kijun"],
+            "direction": direction
+        }
+
+    return None
+
+
+def make_ichimoku_message(market, price, info):
+    event_names = {
+        "cross": "تقاطع و عبور خطوط",
+        "touch": "برخورد و تماس خطوط",
+        "overlap": "روی‌هم‌افتادن خطوط"
+    }
+
+    return (
+        "⚡ هشدار ایچیموکو\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        f"💎 {market['name']}/USDT\n"
+        f"💵 قیمت: {price:.6g}\n"
+        f"📍 وضعیت: {event_names.get(info['event'], 'تغییر خطوط')}\n"
+        f"📊 جهت: {info['direction']}\n"
+        f"🔹 تنکان‌سن: {info['tenkan']:.6g}\n"
+        f"🔹 کیجون‌سن: {info['kijun']:.6g}\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        f"🕐 {datetime.now().strftime('%H:%M:%S')}\n"
+    )
 
 
 # ==========================================
@@ -753,10 +872,7 @@ def merge_nearby_levels(levels):
 
     for p in levels:
         if not res:
-            res.append({
-                "price": p,
-                "count": 1
-            })
+            res.append({"price": p, "count": 1})
             continue
 
         prev = res[-1]["price"]
@@ -768,10 +884,7 @@ def merge_nearby_levels(levels):
             ) / cnt
             res[-1]["count"] = cnt
         else:
-            res.append({
-                "price": p,
-                "count": 1
-            })
+            res.append({"price": p, "count": 1})
 
     return res
 
@@ -1056,7 +1169,7 @@ def scan_market(market, state):
     symbol = market["symbol"]
     candles = get_candles(symbol)
 
-    if len(candles) < 25:
+    if len(candles) < 27:
         return
 
     price = candles[-1]["close"]
@@ -1065,12 +1178,38 @@ def scan_market(market, state):
         return
 
     ratio = volume_analysis(candles)
+
+    # --------------------------------------
+    # ۱) ایچیموکو - مستقل از فشار خرید و فروش
+    # --------------------------------------
+
+    ichimoku = detect_ichimoku_touch(candles)
+    ichimoku_key = symbol + "_ICHIMOKU_TOUCH"
+
+    if ichimoku:
+        if not state.get(ichimoku_key, False):
+            msg = make_ichimoku_message(
+                market,
+                price,
+                ichimoku
+            )
+
+            if send_telegram(msg):
+                state[ichimoku_key] = True
+    else:
+        # وقتی خطوط از هم جدا شدند، هشدار بعدی فعال می‌شود
+        state[ichimoku_key] = False
+
+    # --------------------------------------
+    # ادامه تحلیل‌ها نیازمند فشار معتبر است
+    # --------------------------------------
+
     pressure = trade_pressure(symbol)
 
     if not is_valid_pressure(pressure):
         return
 
-    # ۱) سقف/کف
+    # ۲) سقف/کف
     swing = get_swing_signal(candles)
 
     if swing:
@@ -1090,7 +1229,7 @@ def scan_market(market, state):
                 if msg and send_telegram(msg):
                     state[key] = time.time()
 
-    # ۲) پامپ/دامپ
+    # ۳) پامپ/دامپ
     pump = detect_pump(candles, ratio, pressure)
 
     if pump:
@@ -1127,7 +1266,7 @@ def scan_market(market, state):
             if msg and send_telegram(msg):
                 state[key] = time.time()
 
-    # ۳) پیش‌بینی پامپ/دامپ
+    # ۴) پیش‌بینی پامپ/دامپ
     pre_pump = detect_pre_pump(candles, pressure, ratio)
 
     if pre_pump:
@@ -1164,7 +1303,7 @@ def scan_market(market, state):
             if msg and send_telegram(msg):
                 state[key] = time.time()
 
-    # ۴) حجم مشکوک
+    # ۵) حجم مشکوک
     sus_vol = detect_suspicious_volume(candles, pressure, ratio)
 
     if sus_vol:
@@ -1209,17 +1348,20 @@ def main():
             try:
                 scan_market(market, state)
                 completed += 1
+
                 logging.info(
                     "Scanned %s/%s: %s",
                     completed,
                     total,
                     market["symbol"]
                 )
+
             except Exception:
                 logging.exception(
                     "Scan error for %s",
                     market["symbol"]
                 )
+
             finally:
                 save_state(state)
                 time.sleep(SCAN_DELAY)
