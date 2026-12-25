@@ -22,26 +22,22 @@ TOP_MARKETS = 20
 CANDLE_COUNT = 100
 SCAN_DELAY = 1.2
 
-# سقف/کف Swing
 SWING_LEFT = 5
 SWING_RIGHT = 5
 SWING_LOOKBACK = 80
 SWING_MIN_DISTANCE_PCT = 0.5
 
-# حمایت/مقاومت
 PIVOT_LOOKBACK = 60
 PIVOT_LEFT = 2
 PIVOT_RIGHT = 2
 LEVEL_MERGE_PERCENT = 0.15
 
-# اهداف و فیلترها
 MIN_TARGET_DISTANCE_PERCENT = 0.6
 MIN_STOP_DISTANCE_PERCENT = 0.5
 MIN_SIGNAL_GAP = 1800
 MIN_CANDLE_CHANGE = 0.10
 OPPOSITE_SIGNAL_WINDOW = 7200
 
-# پامپ/دامپ
 PUMP_CANDLE_WINDOW = 5
 PUMP_MIN_GAIN_PCT = 5.0
 PUMP_MIN_VOLUME_RATIO = 3.0
@@ -53,7 +49,6 @@ DUMP_MIN_VOLUME_RATIO = 2.5
 DUMP_FLASH_CRASH_PCT = 10.0
 MIN_PUMP_DUMP_GAP = 900
 
-# پیش‌بینی پامپ/دامپ
 PRE_VOL_MIN = 1.4
 PRE_VOL_MAX = 2.8
 PRE_PRES_MIN = 65
@@ -64,12 +59,10 @@ PRE_MOVE_MIN = 0.3
 PRE_MOVE_MAX = 2.0
 MIN_PRE_GAP = 900
 
-# حجم مشکوک
 SUSPICIOUS_VOL_RATIO = 2.0
 CRITICAL_VOL_RATIO = 4.0
 MIN_SUSPICIOUS_GAP = 1800
 
-# ایچیموکو
 ICHIMOKU_TENKAN_PERIOD = 9
 ICHIMOKU_KIJUN_PERIOD = 26
 ICHIMOKU_TOLERANCE = 1e-10
@@ -356,7 +349,7 @@ def volume_analysis(candles):
 
 
 # ==========================================
-# ایچیموکو: تماس، هم‌پوشانی و تقاطع
+# ایچیموکو
 # ==========================================
 
 def calculate_ichimoku_lines(candles):
@@ -366,19 +359,11 @@ def calculate_ichimoku_lines(candles):
     tenkan_period = ICHIMOKU_TENKAN_PERIOD
     kijun_period = ICHIMOKU_KIJUN_PERIOD
 
-    tenkan_high = max(
-        c["high"] for c in candles[-tenkan_period:]
-    )
-    tenkan_low = min(
-        c["low"] for c in candles[-tenkan_period:]
-    )
+    tenkan_high = max(c["high"] for c in candles[-tenkan_period:])
+    tenkan_low = min(c["low"] for c in candles[-tenkan_period:])
 
-    kijun_high = max(
-        c["high"] for c in candles[-kijun_period:]
-    )
-    kijun_low = min(
-        c["low"] for c in candles[-kijun_period:]
-    )
+    kijun_high = max(c["high"] for c in candles[-kijun_period:])
+    kijun_low = min(c["low"] for c in candles[-kijun_period:])
 
     tenkan = (tenkan_high + tenkan_low) / 2
     kijun = (kijun_high + kijun_low) / 2
@@ -411,12 +396,8 @@ def detect_ichimoku_touch(candles):
     previous_touch = abs(previous_diff) <= tolerance
     current_touch = abs(current_diff) <= tolerance
 
-    # حالت اول: خطوط در کندل فعلی روی هم افتاده‌اند
     if current_touch:
-        if previous_touch:
-            event = "overlap"
-        else:
-            event = "touch"
+        event = "overlap" if previous_touch else "touch"
 
         return {
             "event": event,
@@ -425,16 +406,11 @@ def detect_ichimoku_touch(candles):
             "direction": "تماس و هم‌پوشانی"
         }
 
-    # حالت دوم: خطوط از یکدیگر عبور کرده‌اند
     if (
         not previous_touch
         and previous_diff * current_diff < 0
     ):
-        direction = (
-            "صعودی"
-            if current_diff > 0
-            else "نزولی"
-        )
+        direction = "صعودی" if current_diff > 0 else "نزولی"
 
         return {
             "event": "cross",
@@ -455,15 +431,12 @@ def make_ichimoku_message(market, price, info):
 
     return (
         "⚡ هشدار ایچیموکو\n"
-        "━━━━━━━━━━━━━━━━━━\n"
         f"💎 {market['name']}/USDT\n"
         f"💵 قیمت: {price:.6g}\n"
         f"📍 وضعیت: {event_names.get(info['event'], 'تغییر خطوط')}\n"
         f"📊 جهت: {info['direction']}\n"
         f"🔹 تنکان‌سن: {info['tenkan']:.6g}\n"
-        f"🔹 کیجون‌سن: {info['kijun']:.6g}\n"
-        "━━━━━━━━━━━━━━━━━━\n"
-        f"🕐 {datetime.now().strftime('%H:%M:%S')}\n"
+        f"🔹 کیجون‌سن: {info['kijun']:.6g}"
     )
 
 
@@ -494,7 +467,6 @@ def pressure_left_right_chart(pressure):
         status = "🔴 فروشندگان غالب"
 
     return (
-        f"⚖️ قدرت خرید و فروش:\n"
         f"🔴 فروشنده: {sell_p:.1f}٪\n"
         f"🟢 خریدار: {buy_p:.1f}٪\n"
         f"{left_bar}┃{right_bar}\n"
@@ -503,7 +475,7 @@ def pressure_left_right_chart(pressure):
 
 
 # ==========================================
-# سقف/کف (Swing)
+# سقف/کف Swing
 # ==========================================
 
 def detect_swing_points(candles):
@@ -610,7 +582,7 @@ def get_swing_signal(candles):
 
 
 # ==========================================
-# پامپ/دامپ + پیش‌بینی
+# پامپ/دامپ و پیش‌بینی
 # ==========================================
 
 def detect_pump(candles, ratio, pressure):
@@ -1005,164 +977,59 @@ def calculate_targets_and_stop(candles, price, direction, swing_price):
     }
 
 
-def format_targets(targets, price):
-    lines = ["🎯 اهداف پله‌ای:"]
+# ==========================================
+# ساخت پیام یکپارچه برای هر ارز
+# ==========================================
 
-    for i, t in enumerate(targets, 1):
-        pct = percent_change(price, t["price"])
-        pos = t["position_pct"]
+def make_combined_message(
+    market,
+    candles,
+    pressure,
+    ratio,
+    signals
+):
+    price = candles[-1]["close"]
 
-        lines.append(
-            f"  TP{i}: {t['price']:.6g} "
-            f"({pct:+.2f}٪) | فروش {pos}٪"
-        )
+    lines = [
+        f"🔔 {market['name']}/USDT",
+        f"💵 قیمت: {price:.6g}",
+        f"📊 تغییر روزانه: {market['day_change']:+.2f}٪",
+        f"📦 حجم: {ratio:.2f}x میانگین"
+    ]
+
+    if is_valid_pressure(pressure):
+        lines.extend([
+            "",
+            f"🟢 خرید: {pressure['buy_pressure']:.1f}٪"
+            f" | 🔴 فروش: {pressure['sell_pressure']:.1f}٪",
+            f"💰 جریان خالص: {pressure['net']:+,.0f} USDT"
+        ])
+
+    lines.extend(["", "📌 هشدارها:"])
+
+    for item in signals:
+        lines.append("• " + item)
+
+    if not signals:
+        lines.append("• موردی ثبت نشد")
+
+    # اطلاعات ایچیموکو
+    ichimoku = signals.get("ichimoku_info") if isinstance(signals, dict) else None
+
+    if ichimoku:
+        lines.extend([
+            "",
+            "☁️ ایچیموکو:",
+            f"• وضعیت: {ichimoku['direction']}",
+            f"• تنکان: {ichimoku['tenkan']:.6g}",
+            f"• کیجون: {ichimoku['kijun']:.6g}"
+        ])
 
     return "\n".join(lines)
 
 
 # ==========================================
-# ساخت پیام‌ها
-# ==========================================
-
-def make_swing_message(market, candles, pressure, ratio, swing):
-    price = candles[-1]["close"]
-    direction = swing["direction"]
-
-    levels = calculate_targets_and_stop(
-        candles,
-        price,
-        direction,
-        swing["swing_price"]
-    )
-
-    title = (
-        "🟢 هشدار کف (Swing Low)"
-        if direction == "BUY"
-        else "🔴 هشدار سقف (Swing High)"
-    )
-
-    reason = (
-        f"برگشت {'صعودی' if direction == 'BUY' else 'نزولی'} "
-        f"از {swing['swing_type']} در {swing['swing_price']:.6g}"
-    )
-
-    stop_pct = abs(percent_change(price, levels["stop"]))
-    net_str = f"{pressure['net']:+,.0f} USDT"
-
-    return (
-        f"{title}\n"
-        f"━━━━━━━━━━━━━━━━━━\n"
-        f"💎 {market['name']}/USDT\n"
-        f"💵 قیمت فعلی: {price:.6g}\n"
-        f"📊 تغییر روزانه: {market['day_change']:+.2f}٪\n"
-        f"📌 {reason}\n"
-        f"📏 فاصله از سقف/کف: {swing['distance_pct']:.2f}٪\n"
-        f"━━━━━━━━━━━━━━━━━━\n"
-        f"{pressure_left_right_chart(pressure)}\n"
-        f"💰 جریان خالص: {net_str}\n"
-        f"📊 حجم: {ratio:.1f}x\n"
-        f"━━━━━━━━━━━━━━━━━━\n"
-        f"🛑 حد ضرر: {levels['stop']:.6g} ({stop_pct:.2f}٪)\n"
-        f"{format_targets(levels['targets'], price)}\n"
-        f"━━━━━━━━━━━━━━━━━━\n"
-        f"🕐 {datetime.now().strftime('%H:%M:%S')} | تحلیل خودکار\n"
-        f"⚠️ بدون تضمین سود\n"
-    )
-
-
-def make_pre_message(market, candles, pressure, ratio, info, is_pump):
-    price = candles[-1]["close"]
-    c = info["confidence"]
-
-    level = (
-        "🔴 بالا"
-        if c >= 70
-        else ("🟡 متوسط" if c >= 50 else "⚪ پایین")
-    )
-
-    title = (
-        "⚡ هشدار قبل از پامپ (Pre-Pump)"
-        if is_pump
-        else "⚡ هشدار قبل از دامپ (Pre-Dump)"
-    )
-
-    net_str = f"{pressure['net']:+,.0f} USDT"
-
-    return (
-        f"{title}\n"
-        f"━━━━━━━━━━━━━━━━━━\n"
-        f"💎 {market['name']}/USDT\n"
-        f"💵 قیمت: {price:.6g}  |  روزانه: {market['day_change']:+.2f}٪\n"
-        f"🎯 اطمینان: {level} ({c}٪)\n"
-        f"━━━━━━━━━━━━━━━━━━\n"
-        f"{pressure_left_right_chart(pressure)}\n"
-        f"💰 جریان خالص: {net_str}\n"
-        f"📊 حجم: {info['volume_ratio']:.1f}x "
-        f"| فشردگی: {info['squeeze']:.2f}٪\n"
-        f"━━━━━━━━━━━━━━━━━━\n"
-        f"⚠️ هشدار قبل از وقوع، نه تضمین\n"
-        f"🕐 {datetime.now().strftime('%H:%M:%S')}\n"
-    )
-
-
-def make_pump_dump_message(market, candles, pressure, ratio, info, is_pump):
-    price = candles[-1]["close"]
-
-    title = (
-        "🚀 هشدار پامپ (Pump)"
-        if is_pump
-        else "📉 هشدار دامپ (Dump)"
-    )
-
-    detail = (
-        f"📈 رشد: +{info['gain_pct']:.2f}٪ | شدت: {info['severity']}"
-        if is_pump
-        else (
-            f"📉 افت: -{info['drop_pct']:.2f}٪ "
-            f"| کندل: {info['single_pct']:.2f}٪ "
-            f"| {info['severity']}"
-        )
-    )
-
-    net_str = f"{pressure['net']:+,.0f} USDT"
-
-    return (
-        f"{title}\n"
-        f"━━━━━━━━━━━━━━━━━━\n"
-        f"💎 {market['name']}/USDT\n"
-        f"💵 {price:.6g}  |  روزانه: {market['day_change']:+.2f}٪\n"
-        f"{detail}\n"
-        f"━━━━━━━━━━━━━━━━━━\n"
-        f"{pressure_left_right_chart(pressure)}\n"
-        f"💰 جریان خالص: {net_str}\n"
-        f"📊 حجم: {ratio:.2f}x\n"
-        f"━━━━━━━━━━━━━━━━━━\n"
-        f"{'🛑 از ورود در سقف خودداری کنید' if is_pump else '🛑 از خرید در ریزش خودداری کنید'}\n"
-        f"🕐 {datetime.now().strftime('%H:%M:%S')}\n"
-    )
-
-
-def make_suspicious_volume_message(market, candles, pressure, ratio, info):
-    price = candles[-1]["close"]
-    net_str = f"{info['net_flow']:+,.0f} USDT"
-
-    return (
-        f"📊 هشدار حجم مشکوک\n"
-        f"━━━━━━━━━━━━━━━━━━\n"
-        f"💎 {market['name']}/USDT\n"
-        f"💵 {price:.6g}  |  روزانه: {market['day_change']:+.2f}٪\n"
-        f"📌 {info['level']} ({ratio:.2f}x میانگین)\n"
-        f"🔎 جهت: {info['side']}\n"
-        f"━━━━━━━━━━━━━━━━━━\n"
-        f"{pressure_left_right_chart(pressure)}\n"
-        f"💰 جریان خالص: {net_str}\n"
-        f"━━━━━━━━━━━━━━━━━━\n"
-        f"🕐 {datetime.now().strftime('%H:%M:%S')}\n"
-    )
-
-
-# ==========================================
-# اسکن بازار
+# اسکن هر بازار - ارسال فقط یک پیام
 # ==========================================
 
 def scan_market(market, state):
@@ -1178,148 +1045,147 @@ def scan_market(market, state):
         return
 
     ratio = volume_analysis(candles)
+    now = time.time()
 
-    # --------------------------------------
-    # ۱) ایچیموکو - مستقل از فشار خرید و فروش
-    # --------------------------------------
-
-    ichimoku = detect_ichimoku_touch(candles)
+    messages = []
+    state_updates = []
     ichimoku_key = symbol + "_ICHIMOKU_TOUCH"
+    ichimoku_info = None
+
+    # ایچیموکو مستقل از فشار خرید و فروش
+    ichimoku = detect_ichimoku_touch(candles)
 
     if ichimoku:
         if not state.get(ichimoku_key, False):
-            msg = make_ichimoku_message(
-                market,
-                price,
-                ichimoku
+            ichimoku_info = ichimoku
+
+            event_names = {
+                "cross": "تقاطع خطوط",
+                "touch": "تماس خطوط",
+                "overlap": "هم‌پوشانی خطوط"
+            }
+
+            messages.append(
+                "☁️ ایچیموکو: "
+                + event_names.get(ichimoku["event"], "تغییر خطوط")
+                + " - "
+                + ichimoku["direction"]
             )
 
-            if send_telegram(msg):
-                state[ichimoku_key] = True
+            state_updates.append((ichimoku_key, True))
     else:
-        # وقتی خطوط از هم جدا شدند، هشدار بعدی فعال می‌شود
         state[ichimoku_key] = False
 
-    # --------------------------------------
-    # ادامه تحلیل‌ها نیازمند فشار معتبر است
-    # --------------------------------------
-
+    # سایر تحلیل‌ها به فشار معتبر نیاز دارند
     pressure = trade_pressure(symbol)
 
-    if not is_valid_pressure(pressure):
-        return
+    if is_valid_pressure(pressure):
 
-    # ۲) سقف/کف
-    swing = get_swing_signal(candles)
+        # Swing
+        swing = get_swing_signal(candles)
 
-    if swing:
-        direction = swing["direction"]
-        key = symbol + "_SWING_" + direction
+        if swing:
+            direction = swing["direction"]
+            key = symbol + "_SWING_" + direction
 
-        if time.time() - state.get(key, 0) >= MIN_SIGNAL_GAP:
-            if not has_recent_opposite_signal(symbol, direction, state):
-                msg = make_swing_message(
-                    market,
-                    candles,
-                    pressure,
-                    ratio,
-                    swing
+            if (
+                now - state.get(key, 0) >= MIN_SIGNAL_GAP
+                and not has_recent_opposite_signal(
+                    symbol,
+                    direction,
+                    state
+                )
+            ):
+                messages.append(
+                    f"سقف/کف: {swing['swing_type']} "
+                    f"| جهت: {direction} "
+                    f"| فاصله: {swing['distance_pct']:.2f}٪"
                 )
 
-                if msg and send_telegram(msg):
-                    state[key] = time.time()
+                state_updates.append((key, now))
 
-    # ۳) پامپ/دامپ
-    pump = detect_pump(candles, ratio, pressure)
+        # Pump
+        pump = detect_pump(candles, ratio, pressure)
 
-    if pump:
-        key = symbol + "_PUMP"
+        if pump:
+            key = symbol + "_PUMP"
 
-        if time.time() - state.get(key, 0) >= MIN_PUMP_DUMP_GAP:
-            msg = make_pump_dump_message(
-                market,
-                candles,
-                pressure,
-                ratio,
-                pump,
-                True
-            )
+            if now - state.get(key, 0) >= MIN_PUMP_DUMP_GAP:
+                messages.append(
+                    f"🚀 پامپ: رشد {pump['gain_pct']:.2f}٪ "
+                    f"| شدت: {pump['severity']}"
+                )
+                state_updates.append((key, now))
 
-            if msg and send_telegram(msg):
-                state[key] = time.time()
+        # Dump
+        dump = detect_dump(candles, ratio, pressure)
 
-    dump = detect_dump(candles, ratio, pressure)
+        if dump:
+            key = symbol + "_DUMP"
 
-    if dump:
-        key = symbol + "_DUMP"
+            if now - state.get(key, 0) >= MIN_PUMP_DUMP_GAP:
+                messages.append(
+                    f"📉 دامپ: افت {dump['drop_pct']:.2f}٪ "
+                    f"| شدت: {dump['severity']}"
+                )
+                state_updates.append((key, now))
 
-        if time.time() - state.get(key, 0) >= MIN_PUMP_DUMP_GAP:
-            msg = make_pump_dump_message(
-                market,
-                candles,
-                pressure,
-                ratio,
-                dump,
-                False
-            )
+        # Pre-Pump
+        pre_pump = detect_pre_pump(candles, pressure, ratio)
 
-            if msg and send_telegram(msg):
-                state[key] = time.time()
+        if pre_pump:
+            key = symbol + "_PRE_PUMP"
 
-    # ۴) پیش‌بینی پامپ/دامپ
-    pre_pump = detect_pre_pump(candles, pressure, ratio)
+            if now - state.get(key, 0) >= MIN_PRE_GAP:
+                messages.append(
+                    f"⚡ احتمال قبل از پامپ "
+                    f"| اطمینان: {pre_pump['confidence']}٪"
+                )
+                state_updates.append((key, now))
 
-    if pre_pump:
-        key = symbol + "_PRE_PUMP"
+        # Pre-Dump
+        pre_dump = detect_pre_dump(candles, pressure, ratio)
 
-        if time.time() - state.get(key, 0) >= MIN_PRE_GAP:
-            msg = make_pre_message(
-                market,
-                candles,
-                pressure,
-                ratio,
-                pre_pump,
-                True
-            )
+        if pre_dump:
+            key = symbol + "_PRE_DUMP"
 
-            if msg and send_telegram(msg):
-                state[key] = time.time()
+            if now - state.get(key, 0) >= MIN_PRE_GAP:
+                messages.append(
+                    f"⚡ احتمال قبل از دامپ "
+                    f"| اطمینان: {pre_dump['confidence']}٪"
+                )
+                state_updates.append((key, now))
 
-    pre_dump = detect_pre_dump(candles, pressure, ratio)
+        # حجم مشکوک
+        sus_vol = detect_suspicious_volume(candles, pressure, ratio)
 
-    if pre_dump:
-        key = symbol + "_PRE_DUMP"
+        if sus_vol:
+            key = symbol + "_SUSVOL"
 
-        if time.time() - state.get(key, 0) >= MIN_PRE_GAP:
-            msg = make_pre_message(
-                market,
-                candles,
-                pressure,
-                ratio,
-                pre_dump,
-                False
-            )
+            if now - state.get(key, 0) >= MIN_SUSPICIOUS_GAP:
+                messages.append(
+                    f"📊 حجم مشکوک: {sus_vol['side']} "
+                    f"| سطح: {sus_vol['level']} "
+                    f"| نسبت حجم: {ratio:.2f}x"
+                )
+                state_updates.append((key, now))
 
-            if msg and send_telegram(msg):
-                state[key] = time.time()
+    # اگر هیچ هشداری وجود ندارد، پیام ارسال نشود
+    if not messages:
+        return
 
-    # ۵) حجم مشکوک
-    sus_vol = detect_suspicious_volume(candles, pressure, ratio)
+    # ساخت یک پیام برای تمام هشدارهای همین ارز
+    message = make_combined_message(
+        market,
+        candles,
+        pressure,
+        ratio,
+        messages
+    )
 
-    if sus_vol:
-        key = symbol + "_SUSVOL"
-
-        if time.time() - state.get(key, 0) >= MIN_SUSPICIOUS_GAP:
-            msg = make_suspicious_volume_message(
-                market,
-                candles,
-                pressure,
-                ratio,
-                sus_vol
-            )
-
-            if msg and send_telegram(msg):
-                state[key] = time.time()
+    if send_telegram(message):
+        for key, value in state_updates:
+            state[key] = value
 
 
 # ==========================================
