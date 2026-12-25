@@ -93,13 +93,13 @@ def api_get(url, params=None, timeout=15):
         r.raise_for_status()
         return r.json()
     except Exception as e:
-        logging.warning("API error: %s", e)
+        logging.warning("خطای ارتباط با رابط برنامه‌نویسی: %s", e)
         return None
 
 
 def send_telegram(message):
     if not BOT_TOKEN or not CHAT_ID:
-        logging.error("Telegram credentials missing.")
+        logging.error("اطلاعات اتصال تلگرام تنظیم نشده است.")
         return False
 
     url = TELEGRAM_API + BOT_TOKEN + "/sendMessage"
@@ -120,13 +120,13 @@ def send_telegram(message):
         res = r.json()
 
         if not res.get("ok"):
-            logging.error("Telegram error: %s", res)
+            logging.error("خطای تلگرام: %s", res)
             return False
 
         return True
 
     except Exception as e:
-        logging.error("Telegram send error: %s", e)
+        logging.error("خطا در ارسال پیام تلگرام: %s", e)
         return False
 
 
@@ -217,7 +217,7 @@ def format_swing_levels(levels, price, direction):
 
     lines = [f"🛑 حد ضرر: {fmt_price(stop)}"]
     for index, (target, target_price, target_percent) in enumerate(valid_targets[:3], 1):
-        line = f"🎯 TP{index}: {fmt_price(target_price)} ({target_percent:+.2f}٪)"
+        line = f"🎯 هدف {index}: {fmt_price(target_price)} ({target_percent:+.2f}٪)"
         if target.get("position_pct") is not None:
             line += f" — {target['position_pct']}٪"
         lines.append(line)
@@ -359,8 +359,28 @@ def _clean_news_text(value):
     return re.sub(r"\s+", " ", value).strip()
 
 
+def translate_news_to_persian(value):
+    """Translate RSS text to Persian; return an empty string if translation is unavailable."""
+    value = _clean_news_text(value)
+    if not value:
+        return ""
+    try:
+        response = session.get(
+            "https://translate.googleapis.com/translate_a/single",
+            params={"client": "gtx", "sl": "auto", "tl": "fa", "dt": "t", "q": value[:4000]},
+            timeout=12,
+        )
+        response.raise_for_status()
+        payload = response.json()
+        translated = "".join(part[0] for part in payload[0] if part and part[0])
+        return _clean_news_text(translated)
+    except Exception as exc:
+        logging.warning("Persian news translation unavailable: %s", exc)
+        return ""
+
+
 def fetch_crypto_news():
-    """Fetch RSS news once per scan run. Failure never interrupts market scanning."""
+    """Fetch RSS news once per scan run and translate its display text to Persian."""
     items = []
     seen = set()
     now = datetime.now(timezone.utc)
@@ -415,9 +435,12 @@ def fetch_crypto_news():
                     continue
                 seen.add(fingerprint)
 
+                # Relevance matching uses the original English text; Telegram shows Persian only.
+                title_fa = translate_news_to_persian(title)
+                summary_fa = translate_news_to_persian(summary) if summary else ""
                 items.append({
-                    "title": title[:220],
-                    "summary": summary[:NEWS_SUMMARY_MAX_CHARS],
+                    "title": title_fa[:220] if title_fa else "ترجمه عنوان خبر موقتاً در دسترس نیست",
+                    "summary": summary_fa[:NEWS_SUMMARY_MAX_CHARS],
                     "link": link,
                     "published": published.isoformat(),
                     "id": fingerprint,
@@ -855,7 +878,7 @@ def get_swing_signal(candles):
             return {
                 "direction": "SELL",
                 "swing_price": last_high["price"],
-                "swing_type": "سقف محلی (Swing High)",
+                "swing_type": "سقف محلی",
                 "distance_pct": abs(d)
             }
 
@@ -874,7 +897,7 @@ def get_swing_signal(candles):
             return {
                 "direction": "BUY",
                 "swing_price": last_low["price"],
-                "swing_type": "کف محلی (Swing Low)",
+                "swing_type": "کف محلی",
                 "distance_pct": d
             }
 
@@ -1228,39 +1251,59 @@ def calculate_targets_and_stop(candles, price, direction, swing_price):
     resistances = levels["resistances"]
     targets = []
 
-    try:
-        price = float(price)
-        swing_price = float(swing_price)
-    except (TypeError, ValueError):
-        return {"targets": [], "stop": None, "supports": supports, "resistances": resistances}
-
-    if not math.isfinite(price) or price <= 0 or not math.isfinite(swing_price) or swing_price <= 0:
-        return {"targets": [], "stop": None, "supports": supports, "resistances": resistances}
-
     if direction == "BUY":
-        for target_price in resistances:
-            distance = percent_change(price, target_price)
-            if target_price > price and distance >= MIN_TARGET_DISTANCE_PERCENT:
-                targets.append({"price": target_price, "percent": distance})
+        if resistances:
+            targets.append({
+                "price": resistances[0],
+                "percent": percent_change(price, resistances[0])
+            })
 
-        # حد ضرر فقط از کف Swing معتبر گرفته می‌شود؛ حد جایگزینِ ساختگی نداریم.
-        stop = swing_price * 0.998 if swing_price < price else None
-        if stop is not None and price - stop < price * MIN_STOP_DISTANCE_PERCENT / 100:
-            stop = None
+        for t in resistances[1:]:
+            d = percent_change(price, t)
 
-    elif direction == "SELL":
-        for target_price in supports:
-            distance = abs(percent_change(price, target_price))
-            if target_price < price and distance >= MIN_TARGET_DISTANCE_PERCENT:
-                targets.append({"price": target_price, "percent": distance})
+            if d >= MIN_TARGET_DISTANCE_PERCENT:
+                targets.append({
+                    "price": t,
+                    "percent": d
+                })
 
-        # حد ضرر فقط از سقف Swing معتبر گرفته می‌شود؛ حد جایگزینِ ساختگی نداریم.
-        stop = swing_price * 1.002 if swing_price > price else None
-        if stop is not None and stop - price < price * MIN_STOP_DISTANCE_PERCENT / 100:
-            stop = None
+        stop = (
+            swing_price * 0.998
+            if swing_price < price
+            else price * 0.985
+        )
+
+        stop = min(
+            stop,
+            price * (1 - MIN_STOP_DISTANCE_PERCENT / 100)
+        )
+
     else:
-        stop = None
-        targets = []
+        if supports:
+            targets.append({
+                "price": supports[0],
+                "percent": abs(percent_change(price, supports[0]))
+            })
+
+        for t in supports[1:]:
+            d = abs(percent_change(price, t))
+
+            if d >= MIN_TARGET_DISTANCE_PERCENT:
+                targets.append({
+                    "price": t,
+                    "percent": d
+                })
+
+        stop = (
+            swing_price * 1.002
+            if swing_price > price
+            else price * 1.015
+        )
+
+        stop = max(
+            stop,
+            price * (1 + MIN_STOP_DISTANCE_PERCENT / 100)
+        )
 
     targets.sort(
         key=lambda x: x["price"],
@@ -1316,7 +1359,6 @@ def make_combined_message(
     trade_msgs = [
         x for x in signals
         if x not in pivot_msgs and x not in pre_msgs
-        and x != "☁️ ایچیموکو"
         and not x.startswith(("⚠️ هشدار احتمالی:", "📊 حجم مشکوک"))
         and not x.startswith(("🛑 حد ضرر", "🎯 TP", "📊 سود/ریسک"))
     ]
@@ -1338,8 +1380,8 @@ def make_combined_message(
         lines.extend(["", "🔔 سیگنال‌های معاملاتی"])
         for item in trade_msgs:
             if item.startswith("سقف/کف:"):
-                direction = "BUY" if "BUY" in item else ("SELL" if "SELL" in item else "")
-                lines.append(f"• Swing {direction}".rstrip())
+                direction = "خرید 🟢" if "خرید 🟢" in item else ("فروش 🔴" if "فروش 🔴" in item else "")
+                lines.append(f"• سیگنال نوسانی {'خرید 🟢' if direction == 'BUY' else 'فروش 🔴'}".rstrip())
                 lines.append("  " + item)
             else:
                 lines.append("• " + item)
@@ -1354,9 +1396,9 @@ def make_combined_message(
             f"• خرید: {pressure['buy_pressure']:.1f}٪ 🟢",
             f"• فروش: {pressure['sell_pressure']:.1f}٪ 🔴",
             "", "💸 جریان معاملات",
-            f"• خرید: {pressure['buy']:,.0f} USDT",
-            f"• فروش: {pressure['sell']:,.0f} USDT",
-            f"• خالص: {pressure['net']:+,.0f} USDT",
+            f"• خرید: {pressure['buy']:,.0f} تتر",
+            f"• فروش: {pressure['sell']:,.0f} تتر",
+            f"• خالص: {pressure['net']:+,.0f} تتر",
             "(بر اساس معاملات برگشتی API؛ لزوماً نماینده کل بازار نیست.)",
             "", "📊 نمودار فشار خرید و فروش",
             pressure_left_right_chart(pressure)
@@ -1381,13 +1423,11 @@ def make_combined_message(
         lines.extend(["", "☁️ ایچیموکو", ichimoku_labels.get(event, "وضعیت ایچیموکو تغییر کرده است.")])
 
     if news_items:
-        lines.extend(["", "📰 اخبار"])
+        lines.extend(["", "📰 اخبار فارسی"])
         for item in news_items:
             lines.append("• " + item["title"])
             if item.get("summary"):
                 lines.append("  " + item["summary"])
-            if item.get("link"):
-                lines.append("  " + item["link"])
 
     return "\n".join(line for line in lines if line is not None)
 
@@ -1427,7 +1467,6 @@ def scan_market(market, state, news_items=None):
             ichimoku_info = ichimoku
 
             ichimoku_info = dict(ichimoku)
-            messages.append("☁️ ایچیموکو")
             state_updates.append((ichimoku_key, True))
     else:
         state[ichimoku_key] = False
@@ -1454,7 +1493,7 @@ def scan_market(market, state, news_items=None):
             ):
                 messages.append(
                     f"سقف/کف: {swing['swing_type']} "
-                    f"| جهت: {direction} "
+                    f"| جهت: {'خرید 🟢' if direction == 'BUY' else 'فروش 🔴'} "
                     f"| فاصله: {swing['distance_pct']:.2f}٪"
                 )
 
@@ -1546,7 +1585,7 @@ def scan_market(market, state, news_items=None):
                 messages.append(
                     f"⚠️ هشدار احتمالی: {sus_vol['side']} "
                     f"| سطح: {sus_vol['level']} "
-                    f"| نسبت حجم: {ratio:.2f}x"
+                    f"| نسبت حجم: {ratio:.2f} برابر"
                 )
                 state_updates.append((key, now))
 
@@ -1582,25 +1621,25 @@ def scan_market(market, state, news_items=None):
 
 def main():
     if not BOT_TOKEN or not CHAT_ID:
-        logging.error("Telegram credentials missing.")
+        logging.error("اطلاعات اتصال تلگرام تنظیم نشده است.")
         return
 
     state = load_state()
-    logging.info("Scanner started.")
+    logging.info("اسکنر آغاز به کار کرد.")
 
     try:
         markets = get_markets()
 
         if not markets:
-            logging.warning("No markets received.")
+            logging.warning("بازاری دریافت نشد.")
             return
 
         # دریافت خبر فقط یک‌بار در هر اجرای اسکنر؛ خطای RSS اسکن بازار را متوقف نمی‌کند.
         try:
             news_items = fetch_crypto_news()
-            logging.info("Fresh crypto news loaded: %s", len(news_items))
+            logging.info("تعداد خبرهای تازه دریافت‌شده: %s", len(news_items))
         except Exception:
-            logging.exception("News fetch failed; continuing without news.")
+            logging.exception("دریافت خبر ناموفق بود؛ اسکن بدون خبر ادامه می‌یابد.")
             news_items = []
 
         total = len(markets)
@@ -1612,7 +1651,7 @@ def main():
                 completed += 1
 
                 logging.info(
-                    "Scanned %s/%s: %s",
+                    "بازار بررسی شد %s/%s: %s",
                     completed,
                     total,
                     market["symbol"]
@@ -1620,7 +1659,7 @@ def main():
 
             except Exception:
                 logging.exception(
-                    "Scan error for %s",
+                    "خطا در بررسی بازار %s",
                     market["symbol"]
                 )
 
@@ -1629,13 +1668,13 @@ def main():
                 time.sleep(SCAN_DELAY)
 
         logging.info(
-            "Scan completed. Markets: %s/%s",
+            "اسکن تمام شد. تعداد بازارهای بررسی‌شده: %s/%s",
             completed,
             total
         )
 
     except Exception:
-        logging.exception("Main loop error")
+        logging.exception("خطا در حلقه اصلی اجرا")
         save_state(state)
 
 
