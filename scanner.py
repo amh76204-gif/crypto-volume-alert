@@ -1,10 +1,15 @@
 import os
+import html
 import time
 import json
 import logging
 import requests
 import math
-from datetime import datetime
+import re
+import hashlib
+import xml.etree.ElementTree as ET
+from email.utils import parsedate_to_datetime
+from datetime import datetime, timezone, timedelta
 
 # ==========================================
 # تنظیمات
@@ -31,6 +36,8 @@ PIVOT_LOOKBACK = 60
 PIVOT_LEFT = 2
 PIVOT_RIGHT = 2
 LEVEL_MERGE_PERCENT = 0.15
+PIVOT_ALERT_DISTANCE_PCT = 0.5  # هشدار وقتی قیمت حداکثر ۰.۵٪ با سطح فاصله دارد
+PIVOT_ALERT_GAP = 1800  # فاصله حداقل بین هشدارهای تکراری هر سمت (ثانیه)
 
 MIN_TARGET_DISTANCE_PERCENT = 0.6
 MIN_STOP_DISTANCE_PERCENT = 0.5
@@ -100,11 +107,12 @@ def send_telegram(message):
     try:
         r = session.post(
             url,
-            data={
+            json={
                 "chat_id": CHAT_ID,
                 "text": message,
                 "disable_web_page_preview": True
             },
+            headers={"Content-Type": "application/json; charset=utf-8"},
             timeout=20
         )
 
@@ -138,6 +146,84 @@ def save_state(state):
         logging.error("State save error: %s", e)
 
 
+def fmt_price(value):
+    """قیمت را با دقت توافق‌شده و بدون صفرهای اضافه نمایش می‌دهد."""
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return str(value)
+    if not math.isfinite(value):
+        return str(value)
+    if value >= 1:
+        result = f"{value:.4f}"
+    elif value >= 0.01:
+        result = f"{value:.5f}"
+    else:
+        result = f"{value:.8f}"
+    return result.rstrip("0").rstrip(".")
+
+
+def format_swing_levels(levels, price, direction):
+    """Return stop/target text only when the levels are internally valid."""
+    if not isinstance(levels, dict):
+        return ""
+
+    try:
+        current_price = float(price)
+        stop = float(levels.get("stop"))
+    except (TypeError, ValueError):
+        return ""
+
+    if (
+        not math.isfinite(current_price)
+        or not math.isfinite(stop)
+        or current_price <= 0
+        or stop <= 0
+    ):
+        return ""
+
+    if direction == "BUY" and stop >= current_price:
+        return ""
+    if direction == "SELL" and stop <= current_price:
+        return ""
+    if direction not in ("BUY", "SELL"):
+        return ""
+
+    raw_targets = levels.get("targets", [])
+    if not isinstance(raw_targets, (list, tuple)):
+        return ""
+
+    valid_targets = []
+    for target in raw_targets:
+        if not isinstance(target, dict):
+            continue
+        try:
+            target_price = float(target.get("price"))
+            target_percent = float(target.get("percent"))
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(target_price) or not math.isfinite(target_percent):
+            continue
+        if target_price <= 0:
+            continue
+        if direction == "BUY" and target_price <= current_price:
+            continue
+        if direction == "SELL" and target_price >= current_price:
+            continue
+        valid_targets.append((target, target_price, target_percent))
+
+    if not valid_targets:
+        return ""
+
+    lines = [f"🛑 حد ضرر: {fmt_price(stop)}"]
+    for index, (target, target_price, target_percent) in enumerate(valid_targets[:3], 1):
+        line = f"🎯 TP{index}: {fmt_price(target_price)} ({target_percent:+.2f}٪)"
+        if target.get("position_pct") is not None:
+            line += f" — {target['position_pct']}٪"
+        lines.append(line)
+    return "\n".join(lines)
+
+
 def percent_change(old, new):
     if not old:
         return 0.0
@@ -162,6 +248,226 @@ def has_recent_opposite_signal(
                 return True
 
     return False
+
+
+
+
+# ==========================================
+# اخبار مرتبط رمزارزها (RSS)
+# ==========================================
+
+NEWS_FEEDS = [
+    "https://cointelegraph.com/rss",
+    "https://www.coindesk.com/arc/outboundfeeds/rss/",
+]
+NEWS_MAX_AGE_HOURS = 24
+NEWS_MAX_ITEMS_PER_COIN = 2
+NEWS_SUMMARY_MAX_CHARS = 320
+
+COIN_NAMES = {
+    "BTC": ["bitcoin"],
+    "ETH": ["ethereum", "ether"],
+    "BNB": ["bnb", "binance coin"],
+    "XRP": ["ripple", "xrp"],
+    "SOL": ["solana"],
+    "ADA": ["cardano"],
+    "DOGE": ["dogecoin"],
+    "TRX": ["tron"],
+    "TON": ["toncoin", "the open network"],
+    "AVAX": ["avalanche"],
+    "DOT": ["polkadot"],
+    "LINK": ["chainlink"],
+    "LTC": ["litecoin"],
+    "BCH": ["bitcoin cash"],
+    "ETC": ["ethereum classic"],
+    "ATOM": ["cosmos"],
+    "NEAR": ["near protocol"],
+    "APT": ["aptos"],
+    "ARB": ["arbitrum"],
+    "OP": ["optimism"],
+    "SUI": ["sui"],
+    "SHIB": ["shiba inu"],
+    "PEPE": ["pepe"],
+    "FIL": ["filecoin"],
+    "ICP": ["internet computer"],
+    "INJ": ["injective"],
+    "AAVE": ["aave"],
+    "UNI": ["uniswap"],
+    "MKR": ["maker"],
+    "XLM": ["stellar"],
+    "XMR": ["monero"],
+    "HBAR": ["hedera"],
+    "VET": ["vechain"],
+    "ALGO": ["algorand"],
+    "FTM": ["fantom"],
+    "MATIC": ["polygon"],
+    "POL": ["polygon"],
+    "EOS": ["eos"],
+    "XTZ": ["tezos"],
+    "SAND": ["the sandbox"],
+    "MANA": ["decentraland"],
+    "GRT": ["the graph"],
+    "RUNE": ["thorchain"],
+    "CRV": ["curve"],
+    "COMP": ["compound"],
+    "SNX": ["synthetix"],
+    "DYDX": ["dydx"],
+    "WIF": ["dogwifhat"],
+    "BONK": ["bonk"],
+    "FLOKI": ["floki"],
+    "JUP": ["jupiter"],
+    "TIA": ["celestia"],
+    "SEI": ["sei"],
+    "ONDO": ["ondo"],
+    "PENDLE": ["pendle"],
+    "RENDER": ["render", "render network"],
+    "FET": ["fetch.ai", "artificial superintelligence alliance"],
+    "QNT": ["quant network"],
+    "KAS": ["kaspa"],
+    "ZEC": ["zcash"],
+    "DASH": ["dash"],
+    "ENS": ["ethereum name service"],
+    "IMX": ["immutable"],
+    "STX": ["stacks"],
+    "LDO": ["lido"],
+    "EGLD": ["multiversx"],
+    "THETA": ["theta network"],
+    "AXS": ["axie infinity"],
+    "GALA": ["gala games"],
+    "FLOW": ["flow blockchain"],
+    "MINA": ["mina protocol"],
+    "IOTA": ["iota"],
+    "KAVA": ["kava"],
+    "ROSE": ["oasis network"],
+    "ZIL": ["zilliqa"],
+    "ENJ": ["enjin"],
+    "CHZ": ["chiliz"],
+    "BAT": ["basic attention token"],
+    "1INCH": ["1inch"],
+    "CAKE": ["pancakeswap"],
+    "YFI": ["yearn.finance"],
+    "FTT": ["ftx token"],
+    "LUNC": ["terra luna classic"],
+    "USTC": ["terrausd classic"],
+}
+
+def _clean_news_text(value):
+    if not value:
+        return ""
+    value = re.sub(r"<[^>]+>", " ", str(value))
+    value = html.unescape(value)
+    return re.sub(r"\s+", " ", value).strip()
+
+
+def fetch_crypto_news():
+    """Fetch RSS news once per scan run. Failure never interrupts market scanning."""
+    items = []
+    seen = set()
+    now = datetime.now(timezone.utc)
+    cutoff = now - timedelta(hours=NEWS_MAX_AGE_HOURS)
+
+    for feed_url in NEWS_FEEDS:
+        try:
+            response = session.get(feed_url, timeout=12)
+            response.raise_for_status()
+            root = ET.fromstring(response.content)
+
+            for item in root.iter():
+                tag = item.tag.split("}")[-1].lower()
+                if tag not in ("item",):
+                    continue
+
+                fields = {}
+                for child in list(item):
+                    key = child.tag.split("}")[-1].lower()
+                    if key == "link" and child.text:
+                        fields[key] = child.text.strip()
+                    elif key in ("title", "description", "summary", "pubdate", "published", "content:encoded"):
+                        fields[key] = child.text or ""
+
+                title = _clean_news_text(fields.get("title", ""))
+                summary = _clean_news_text(
+                    fields.get("description") or fields.get("summary") or
+                    fields.get("content:encoded") or ""
+                )
+                link = fields.get("link", "")
+                date_text = fields.get("pubdate") or fields.get("published") or ""
+
+                if not title or not link:
+                    continue
+
+                try:
+                    published = parsedate_to_datetime(date_text)
+                    if published.tzinfo is None:
+                        published = published.replace(tzinfo=timezone.utc)
+                    published = published.astimezone(timezone.utc)
+                except Exception:
+                    # تاریخ نامعتبر را وارد خبرهای تازه نمی‌کنیم.
+                    continue
+
+                if published < cutoff or published > now + timedelta(hours=1):
+                    continue
+
+                fingerprint = hashlib.sha256(
+                    (link or title).encode("utf-8")
+                ).hexdigest()[:16]
+                if fingerprint in seen:
+                    continue
+                seen.add(fingerprint)
+
+                items.append({
+                    "title": title[:220],
+                    "summary": summary[:NEWS_SUMMARY_MAX_CHARS],
+                    "link": link,
+                    "published": published.isoformat(),
+                    "id": fingerprint,
+                    "search_text": (title + " " + summary).lower(),
+                })
+
+        except Exception as exc:
+            logging.warning("News feed unavailable (%s): %s", feed_url, exc)
+
+    items.sort(key=lambda x: x["published"], reverse=True)
+    return items
+
+
+def get_relevant_news(market, news_items, state):
+    """Return fresh, symbol-relevant, not-yet-sent news for this market."""
+    if not news_items:
+        return [], []
+
+    symbol = market["name"].upper()
+    names = COIN_NAMES.get(symbol, [])
+    # Ticker-only matching is limited to symbols with at least 3 characters.
+    ticker_pattern = (
+        re.compile(r"(?<![A-Z0-9])" + re.escape(symbol) + r"(?![A-Z0-9])", re.I)
+        if len(symbol) >= 3 else None
+    )
+
+    result = []
+    state_updates = []
+    for item in news_items:
+        haystack = item["search_text"]
+        matched = bool(ticker_pattern and ticker_pattern.search(haystack))
+        if not matched:
+            for coin_name in names:
+                if re.search(r"(?<![a-z0-9])" + re.escape(coin_name.lower()) + r"(?![a-z0-9])", haystack):
+                    matched = True
+                    break
+
+        if not matched:
+            continue
+
+        key = "NEWS_" + symbol + "_" + item["id"]
+        if state.get(key):
+            continue
+
+        result.append(item)
+        state_updates.append((key, True))
+        if len(result) >= NEWS_MAX_ITEMS_PER_COIN:
+            break
+
+    return result, state_updates
 
 
 # ==========================================
@@ -410,33 +716,27 @@ def detect_ichimoku_touch(candles):
         not previous_touch
         and previous_diff * current_diff < 0
     ):
-        direction = "صعودی" if current_diff > 0 else "نزولی"
+        event = "cross_up" if current_diff > 0 else "cross_down"
 
         return {
-            "event": "cross",
+            "event": event,
             "tenkan": current["tenkan"],
             "kijun": current["kijun"],
-            "direction": direction
+            "direction": "رو به بالا" if current_diff > 0 else "رو به پایین"
         }
 
     return None
 
 
 def make_ichimoku_message(market, price, info):
-    event_names = {
-        "cross": "تقاطع و عبور خطوط",
-        "touch": "برخورد و تماس خطوط",
-        "overlap": "روی‌هم‌افتادن خطوط"
+    labels = {
+        "touch": "تنکان و کیجون مماس شده‌اند.",
+        "overlap": "تنکان و کیجون روی هم افتاده‌اند.",
+        "cross_up": "تقاطع رو به بالا 🟢",
+        "cross_down": "تقاطع رو به پایین 🔴",
     }
-
-    return (
-        "⚡ هشدار ایچیموکو\n"
-        f"💎 {market['name']}/USDT\n"
-        f"💵 قیمت: {price:.6g}\n"
-        f"📍 وضعیت: {event_names.get(info['event'], 'تغییر خطوط')}\n"
-        f"📊 جهت: {info['direction']}\n"
-        f"🔹 تنکان‌سن: {info['tenkan']:.6g}\n"
-        f"🔹 کیجون‌سن: {info['kijun']:.6g}"
+    return "☁️ ایچیموکو\n" + labels.get(
+        info.get("event"), "وضعیت ایچیموکو تغییر کرده است."
     )
 
 
@@ -469,7 +769,7 @@ def pressure_left_right_chart(pressure):
     return (
         f"🔴 فروشنده: {sell_p:.1f}٪\n"
         f"🟢 خریدار: {buy_p:.1f}٪\n"
-        f"{left_bar}┃{right_bar}\n"
+        f"{left_bar} │ {right_bar}\n"
         f"{status}"
     )
 
@@ -784,21 +1084,21 @@ def detect_suspicious_volume(candles, pressure, ratio):
     net = pressure["net"]
 
     level = (
-        "⚠️ بحرانی"
+        "بحرانی"
         if ratio >= CRITICAL_VOL_RATIO
-        else "⚠️ مشکوک"
+        else "مشکوک"
     )
 
     if net > 0 and bp >= 60:
-        side = "🟢 حجم مشکوک خرید (ورود پول)"
+        side = "🟢 فشار خرید احتمالی (ورود پول)"
     elif net < 0 and sp >= 60:
-        side = "🔴 حجم مشکوک فروش (خروج پول)"
+        side = "🔴 فشار فروش احتمالی (خروج پول)"
     elif is_bullish and bp >= 50:
-        side = "🟢 حجم مشکوک در جهت خرید"
+        side = "🟢 فشار خرید احتمالی"
     elif not is_bullish and sp >= 50:
-        side = "🔴 حجم مشکوک در جهت فروش"
+        side = "🔴 فشار فروش احتمالی"
     else:
-        side = "🟡 حجم مشکوک دوطرفه"
+        side = "🟡 فشار خرید/فروش احتمالی"
 
     return {
         "level": level,
@@ -882,6 +1182,45 @@ def get_levels(candles, price):
     }
 
 
+def get_pivot_proximity_alerts(candles, price):
+    """Return alerts for the nearest confirmed support/resistance near price."""
+    if not isinstance(price, (int, float)) or not math.isfinite(float(price)) or price <= 0:
+        return []
+
+    levels = get_levels(candles, price)
+    alerts = []
+
+    if levels["supports"]:
+        support = levels["supports"][0]
+        distance = abs(percent_change(support, price))
+        if 0 <= distance <= PIVOT_ALERT_DISTANCE_PCT:
+            alerts.append({
+                "side": "SUPPORT",
+                "key_suffix": "_PIVOT_SUPPORT",
+                "message": (
+                    f"📍 هشدار نزدیک‌شدن به حمایت مهم "
+                    f"| حمایت: {fmt_price(support)} "
+                    f"| فاصله: {distance:.2f}٪"
+                )
+            })
+
+    if levels["resistances"]:
+        resistance = levels["resistances"][0]
+        distance = abs(percent_change(price, resistance))
+        if 0 <= distance <= PIVOT_ALERT_DISTANCE_PCT:
+            alerts.append({
+                "side": "RESISTANCE",
+                "key_suffix": "_PIVOT_RESISTANCE",
+                "message": (
+                    f"📍 هشدار نزدیک‌شدن به مقاومت مهم "
+                    f"| مقاومت: {fmt_price(resistance)} "
+                    f"| فاصله: {distance:.2f}٪"
+                )
+            })
+
+    return alerts
+
+
 def calculate_targets_and_stop(candles, price, direction, swing_price):
     levels = get_levels(candles, price)
 
@@ -889,75 +1228,39 @@ def calculate_targets_and_stop(candles, price, direction, swing_price):
     resistances = levels["resistances"]
     targets = []
 
+    try:
+        price = float(price)
+        swing_price = float(swing_price)
+    except (TypeError, ValueError):
+        return {"targets": [], "stop": None, "supports": supports, "resistances": resistances}
+
+    if not math.isfinite(price) or price <= 0 or not math.isfinite(swing_price) or swing_price <= 0:
+        return {"targets": [], "stop": None, "supports": supports, "resistances": resistances}
+
     if direction == "BUY":
-        if resistances:
-            targets.append({
-                "price": resistances[0],
-                "percent": percent_change(price, resistances[0])
-            })
+        for target_price in resistances:
+            distance = percent_change(price, target_price)
+            if target_price > price and distance >= MIN_TARGET_DISTANCE_PERCENT:
+                targets.append({"price": target_price, "percent": distance})
 
-        for t in resistances[1:]:
-            d = percent_change(price, t)
+        # حد ضرر فقط از کف Swing معتبر گرفته می‌شود؛ حد جایگزینِ ساختگی نداریم.
+        stop = swing_price * 0.998 if swing_price < price else None
+        if stop is not None and price - stop < price * MIN_STOP_DISTANCE_PERCENT / 100:
+            stop = None
 
-            if d >= MIN_TARGET_DISTANCE_PERCENT:
-                targets.append({
-                    "price": t,
-                    "percent": d
-                })
+    elif direction == "SELL":
+        for target_price in supports:
+            distance = abs(percent_change(price, target_price))
+            if target_price < price and distance >= MIN_TARGET_DISTANCE_PERCENT:
+                targets.append({"price": target_price, "percent": distance})
 
-        stop = (
-            swing_price * 0.998
-            if swing_price < price
-            else price * 0.985
-        )
-
-        stop = min(
-            stop,
-            price * (1 - MIN_STOP_DISTANCE_PERCENT / 100)
-        )
-
+        # حد ضرر فقط از سقف Swing معتبر گرفته می‌شود؛ حد جایگزینِ ساختگی نداریم.
+        stop = swing_price * 1.002 if swing_price > price else None
+        if stop is not None and stop - price < price * MIN_STOP_DISTANCE_PERCENT / 100:
+            stop = None
     else:
-        if supports:
-            targets.append({
-                "price": supports[0],
-                "percent": abs(percent_change(price, supports[0]))
-            })
-
-        for t in supports[1:]:
-            d = abs(percent_change(price, t))
-
-            if d >= MIN_TARGET_DISTANCE_PERCENT:
-                targets.append({
-                    "price": t,
-                    "percent": d
-                })
-
-        stop = (
-            swing_price * 1.002
-            if swing_price > price
-            else price * 1.015
-        )
-
-        stop = max(
-            stop,
-            price * (1 + MIN_STOP_DISTANCE_PERCENT / 100)
-        )
-
-    steps = [1.0, 2.5, 4.0]
-
-    while len(targets) < 3:
-        s = steps[len(targets)]
-
-        np = (
-            price * (1 + s / 100)
-            if direction == "BUY"
-            else price * (1 - s / 100)
-        )
-
-        targets.append({
-            "price": np,
-            "percent": s
-        })
+        stop = None
+        targets = []
 
     targets.sort(
         key=lambda x: x["price"],
@@ -986,53 +1289,110 @@ def make_combined_message(
     candles,
     pressure,
     ratio,
-    signals
+    signals,
+    ichimoku_info=None,
+    news_items=None
 ):
     price = candles[-1]["close"]
-
     lines = [
-        f"🔔 {market['name']}/USDT",
-        f"💵 قیمت: {price:.6g}",
+        f"🪙 {market['name']}/USDT",
+        f"💰 قیمت: {fmt_price(price)}",
         f"📊 تغییر روزانه: {market['day_change']:+.2f}٪",
-        f"📦 حجم: {ratio:.2f}x میانگین"
+        f"📈 نسبت حجم معاملات: {ratio:.2f} برابر"
     ]
+
+    # سطوح حمایت و مقاومت فقط از پیوت‌های واقعی محاسبه می‌شوند.
+    levels = get_levels(candles, price)
+    if levels["supports"] or levels["resistances"]:
+        lines.extend(["", "📍 حمایت و مقاومت"])
+        for i, value in enumerate(levels["supports"], 1):
+            lines.append(f"• حمایت {i}: {fmt_price(value)}")
+        for i, value in enumerate(levels["resistances"], 1):
+            lines.append(f"• مقاومت {i}: {fmt_price(value)}")
+
+    signals = signals or []
+    pivot_msgs = [x for x in signals if x.startswith("📍 هشدار نزدیک‌شدن")]
+    pre_msgs = [x for x in signals if x.startswith("⚡ احتمال قبل از")]
+    trade_msgs = [
+        x for x in signals
+        if x not in pivot_msgs and x not in pre_msgs
+        and x != "☁️ ایچیموکو"
+        and not x.startswith(("⚠️ هشدار احتمالی:", "📊 حجم مشکوک"))
+        and not x.startswith(("🛑 حد ضرر", "🎯 TP", "📊 سود/ریسک"))
+    ]
+    level_msgs = [x for x in signals if x.startswith(("🛑 حد ضرر", "🎯 TP", "📊 سود/ریسک"))]
+    suspicious_msgs = [x for x in signals if x.startswith(("⚠️ هشدار احتمالی:", "📊 حجم مشکوک"))]
+
+    if pivot_msgs:
+        lines.extend(["", "📌 هشدار حمایت/مقاومت"])
+        lines.extend("• " + x.replace("📍 ", "") for x in pivot_msgs)
+
+    if pre_msgs:
+        lines.extend(["", "🚀 پیش‌هشدارها"])
+        for item in pre_msgs:
+            label = "پیش‌هشدار پامپ" if "پامپ" in item else "پیش‌هشدار دامپ"
+            details = item.replace("⚡ احتمال قبل از پامپ", "").replace("⚡ احتمال قبل از دامپ", "").strip(" |")
+            lines.append(f"• {label}" + (f" | {details}" if details else ""))
+
+    if trade_msgs:
+        lines.extend(["", "🔔 سیگنال‌های معاملاتی"])
+        for item in trade_msgs:
+            if item.startswith("سقف/کف:"):
+                direction = "BUY" if "BUY" in item else ("SELL" if "SELL" in item else "")
+                lines.append(f"• Swing {direction}".rstrip())
+                lines.append("  " + item)
+            else:
+                lines.append("• " + item)
+
+    if level_msgs:
+        lines.extend(["", "🎯 حد ضرر و اهداف"])
+        lines.extend(level_msgs)
 
     if is_valid_pressure(pressure):
         lines.extend([
-            "",
-            f"🟢 خرید: {pressure['buy_pressure']:.1f}٪"
-            f" | 🔴 فروش: {pressure['sell_pressure']:.1f}٪",
-            f"💰 جریان خالص: {pressure['net']:+,.0f} USDT"
+            "", "⚖️ قدرت خرید و فروش",
+            f"• خرید: {pressure['buy_pressure']:.1f}٪ 🟢",
+            f"• فروش: {pressure['sell_pressure']:.1f}٪ 🔴",
+            "", "💸 جریان معاملات",
+            f"• خرید: {pressure['buy']:,.0f} USDT",
+            f"• فروش: {pressure['sell']:,.0f} USDT",
+            f"• خالص: {pressure['net']:+,.0f} USDT",
+            "(بر اساس معاملات برگشتی API؛ لزوماً نماینده کل بازار نیست.)",
+            "", "📊 نمودار فشار خرید و فروش",
+            pressure_left_right_chart(pressure)
         ])
 
-    lines.extend(["", "📌 هشدارها:"])
+    if suspicious_msgs:
+        lines.extend(["", "⚠️ هشدار حجم مشکوک"])
+        for item in suspicious_msgs:
+            item = item.replace("⚠️ هشدار احتمالی: ", "")
+            if "فقط تحلیل" not in item:
+                item += " | فقط تحلیل — ورود نیست"
+            lines.append("• " + item)
 
-    for item in signals:
-        lines.append("• " + item)
+    if ichimoku_info:
+        event = ichimoku_info.get("event")
+        ichimoku_labels = {
+            "touch": "تنکان و کیجون مماس شده‌اند.",
+            "overlap": "تنکان و کیجون روی هم افتاده‌اند.",
+            "cross_up": "تقاطع رو به بالا 🟢",
+            "cross_down": "تقاطع رو به پایین 🔴",
+        }
+        lines.extend(["", "☁️ ایچیموکو", ichimoku_labels.get(event, "وضعیت ایچیموکو تغییر کرده است.")])
 
-    if not signals:
-        lines.append("• موردی ثبت نشد")
+    if news_items:
+        lines.extend(["", "📰 اخبار"])
+        for item in news_items:
+            lines.append("• " + item["title"])
+            if item.get("summary"):
+                lines.append("  " + item["summary"])
+            if item.get("link"):
+                lines.append("  " + item["link"])
 
-    # اطلاعات ایچیموکو
-    ichimoku = signals.get("ichimoku_info") if isinstance(signals, dict) else None
-
-    if ichimoku:
-        lines.extend([
-            "",
-            "☁️ ایچیموکو:",
-            f"• وضعیت: {ichimoku['direction']}",
-            f"• تنکان: {ichimoku['tenkan']:.6g}",
-            f"• کیجون: {ichimoku['kijun']:.6g}"
-        ])
-
-    return "\n".join(lines)
+    return "\n".join(line for line in lines if line is not None)
 
 
-# ==========================================
-# اسکن هر بازار - ارسال فقط یک پیام
-# ==========================================
-
-def scan_market(market, state):
+def scan_market(market, state, news_items=None):
     symbol = market["symbol"]
     candles = get_candles(symbol)
 
@@ -1052,26 +1412,22 @@ def scan_market(market, state):
     ichimoku_key = symbol + "_ICHIMOKU_TOUCH"
     ichimoku_info = None
 
+    # هشدار مستقل نزدیک‌شدن به حمایت/مقاومت؛ به فشار خریدوفروش وابسته نیست.
+    for pivot_alert in get_pivot_proximity_alerts(candles, price):
+        key = symbol + pivot_alert["key_suffix"]
+        if now - state.get(key, 0) >= PIVOT_ALERT_GAP:
+            messages.append(pivot_alert["message"])
+            state_updates.append((key, now))
+
     # ایچیموکو مستقل از فشار خرید و فروش
     ichimoku = detect_ichimoku_touch(candles)
 
-    if ichimoku:
+    if ichimoku and ratio >= 0.3:
         if not state.get(ichimoku_key, False):
             ichimoku_info = ichimoku
 
-            event_names = {
-                "cross": "تقاطع خطوط",
-                "touch": "تماس خطوط",
-                "overlap": "هم‌پوشانی خطوط"
-            }
-
-            messages.append(
-                "☁️ ایچیموکو: "
-                + event_names.get(ichimoku["event"], "تغییر خطوط")
-                + " - "
-                + ichimoku["direction"]
-            )
-
+            ichimoku_info = dict(ichimoku)
+            messages.append("☁️ ایچیموکو")
             state_updates.append((ichimoku_key, True))
     else:
         state[ichimoku_key] = False
@@ -1101,6 +1457,30 @@ def scan_market(market, state):
                     f"| جهت: {direction} "
                     f"| فاصله: {swing['distance_pct']:.2f}٪"
                 )
+
+                levels = calculate_targets_and_stop(
+                    candles, price, direction, swing["swing_price"]
+                )
+                levels_text = format_swing_levels(levels, price, direction)
+                if levels_text:
+                    messages.extend(levels_text.split("\n"))
+
+                    valid_targets = [
+                        target for target in levels.get("targets", [])
+                        if isinstance(target, dict)
+                        and isinstance(target.get("price"), (int, float))
+                        and math.isfinite(float(target["price"]))
+                        and (
+                            (direction == "BUY" and target["price"] > price)
+                            or (direction == "SELL" and target["price"] < price)
+                        )
+                    ]
+                    stop = levels.get("stop")
+                    if valid_targets and isinstance(stop, (int, float)) and math.isfinite(float(stop)):
+                        risk = abs(price - stop)
+                        reward = abs(valid_targets[0]["price"] - price)
+                        if risk > 0:
+                            messages.append(f"📊 سود/ریسک مرجع: {reward / risk:.2f}")
 
                 state_updates.append((key, now))
 
@@ -1164,15 +1544,21 @@ def scan_market(market, state):
 
             if now - state.get(key, 0) >= MIN_SUSPICIOUS_GAP:
                 messages.append(
-                    f"📊 حجم مشکوک: {sus_vol['side']} "
+                    f"⚠️ هشدار احتمالی: {sus_vol['side']} "
                     f"| سطح: {sus_vol['level']} "
                     f"| نسبت حجم: {ratio:.2f}x"
                 )
                 state_updates.append((key, now))
 
-    # اگر هیچ هشداری وجود ندارد، پیام ارسال نشود
+    # خبر به‌تنهایی هشدار نمی‌سازد؛ فقط کنار هشدار تکنیکال ارسال می‌شود.
     if not messages:
         return
+
+    relevant_news, news_state_updates = get_relevant_news(
+        market,
+        news_items or [],
+        state
+    )
 
     # ساخت یک پیام برای تمام هشدارهای همین ارز
     message = make_combined_message(
@@ -1180,11 +1566,13 @@ def scan_market(market, state):
         candles,
         pressure,
         ratio,
-        messages
+        messages,
+        ichimoku_info=ichimoku_info,
+        news_items=relevant_news
     )
 
     if send_telegram(message):
-        for key, value in state_updates:
+        for key, value in state_updates + news_state_updates:
             state[key] = value
 
 
@@ -1207,12 +1595,20 @@ def main():
             logging.warning("No markets received.")
             return
 
+        # دریافت خبر فقط یک‌بار در هر اجرای اسکنر؛ خطای RSS اسکن بازار را متوقف نمی‌کند.
+        try:
+            news_items = fetch_crypto_news()
+            logging.info("Fresh crypto news loaded: %s", len(news_items))
+        except Exception:
+            logging.exception("News fetch failed; continuing without news.")
+            news_items = []
+
         total = len(markets)
         completed = 0
 
         for market in markets:
             try:
-                scan_market(market, state)
+                scan_market(market, state, news_items)
                 completed += 1
 
                 logging.info(
