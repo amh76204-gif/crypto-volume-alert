@@ -3,11 +3,11 @@ import time
 import json
 import logging
 import requests
-from datetime import datetime, timezone
+from datetime import datetime
 
-# =========================
-# تنظیمات اصلی
-# =========================
+# ==========================================
+# تنظیمات
+# ==========================================
 
 NOBITEX = "https://apiv2.nobitex.ir"
 TELEGRAM_API = "https://api.telegram.org/bot"
@@ -18,20 +18,29 @@ CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
 STATE_FILE = "state.json"
 
 TOP_MARKETS = 20
-CANDLE_RESOLUTION = "5"
 CANDLE_COUNT = 100
 SCAN_DELAY = 1.2
 
 PIVOT_LOOKBACK = 60
 PIVOT_LEFT = 2
 PIVOT_RIGHT = 2
+
 LEVEL_MERGE_PERCENT = 0.15
 
-PRE_VOLUME_MIN = 1.3
-PRE_PRESSURE_MIN = 55
-PUMP_CHANGE_MAX = 2.5
+# حداقل فاصله هدف از قیمت فعلی
+MIN_TARGET_DISTANCE_PERCENT = 0.60
 
+# حجم باید حداقل 1.3 برابر میانگین باشد
+PRE_VOLUME_MIN = 1.3
+
+# حداقل قدرت خریدار یا فروشنده
+PRE_PRESSURE_MIN = 60
+
+# فاصله زمانی تکرار هشدار
 MIN_SIGNAL_GAP = 1800
+
+# حداقل تغییر قیمت برای تأیید کندل
+MIN_CANDLE_CHANGE = 0.10
 
 logging.basicConfig(
     level=logging.INFO,
@@ -39,12 +48,14 @@ logging.basicConfig(
 )
 
 session = requests.Session()
-session.headers.update({"User-Agent": "Nobitex-Spot-Scanner/1.0"})
+session.headers.update({
+    "User-Agent": "Nobitex-Spot-Scanner/2.0"
+})
 
 
-# =========================
+# ==========================================
 # ابزارهای عمومی
-# =========================
+# ==========================================
 
 def api_get(url, params=None, timeout=15):
     try:
@@ -53,8 +64,10 @@ def api_get(url, params=None, timeout=15):
             params=params,
             timeout=timeout
         )
+
         response.raise_for_status()
         return response.json()
+
     except Exception as error:
         logging.warning("API error: %s", error)
         return None
@@ -62,7 +75,7 @@ def api_get(url, params=None, timeout=15):
 
 def send_telegram(message):
     if not BOT_TOKEN or not CHAT_ID:
-        logging.error("TELEGRAM_BOT_TOKEN یا TELEGRAM_CHAT_ID تنظیم نشده است.")
+        logging.error("Telegram credentials missing.")
         return False
 
     url = TELEGRAM_API + BOT_TOKEN + "/sendMessage"
@@ -102,7 +115,12 @@ def load_state():
 def save_state(state):
     try:
         with open(STATE_FILE, "w", encoding="utf-8") as file:
-            json.dump(state, file, ensure_ascii=False, indent=2)
+            json.dump(
+                state,
+                file,
+                ensure_ascii=False,
+                indent=2
+            )
     except Exception as error:
         logging.error("State save error: %s", error)
 
@@ -115,12 +133,13 @@ def fmt_money(value):
 def percent_change(old, new):
     if not old:
         return 0.0
+
     return ((new - old) / old) * 100
 
 
-# =========================
-# دریافت بازارها
-# =========================
+# ==========================================
+# دریافت بازارهای USDT
+# ==========================================
 
 def get_markets():
     data = api_get(
@@ -129,6 +148,7 @@ def get_markets():
     )
 
     if not data or data.get("status") != "ok":
+        logging.error("Cannot get market stats.")
         return []
 
     stats = data.get("stats", {})
@@ -139,8 +159,8 @@ def get_markets():
             continue
 
         try:
-            volume = float(info.get("volumeDst", 0))
             price = float(info.get("latest", 0))
+            volume = float(info.get("volumeDst", 0))
             change = float(info.get("dayChange", 0))
 
             if price <= 0 or volume <= 0:
@@ -165,9 +185,9 @@ def get_markets():
     return markets[:TOP_MARKETS]
 
 
-# =========================
+# ==========================================
 # دریافت کندل‌ها
-# =========================
+# ==========================================
 
 def get_candles(symbol):
     now = int(time.time())
@@ -179,7 +199,7 @@ def get_candles(symbol):
         NOBITEX + "/market/udf/history",
         params={
             "symbol": udf_symbol,
-            "resolution": CANDLE_RESOLUTION,
+            "resolution": "5",
             "from": start,
             "to": now
         }
@@ -189,38 +209,32 @@ def get_candles(symbol):
         return []
 
     try:
-        times = data["t"]
-        opens = data["o"]
-        highs = data["h"]
-        lows = data["l"]
-        closes = data["c"]
-        volumes = data["v"]
-
         candles = []
 
-        for i in range(len(times)):
+        for i in range(len(data["t"])):
             candles.append({
-                "time": int(times[i]),
-                "open": float(opens[i]),
-                "high": float(highs[i]),
-                "low": float(lows[i]),
-                "close": float(closes[i]),
-                "volume": float(volumes[i])
+                "time": int(data["t"][i]),
+                "open": float(data["o"][i]),
+                "high": float(data["h"][i]),
+                "low": float(data["l"][i]),
+                "close": float(data["c"][i]),
+                "volume": float(data["v"][i])
             })
 
-        # آخرین کندل ممکن است هنوز کامل نشده باشد.
+        # حذف کندل ناتمام
         if len(candles) > 1:
             candles = candles[:-1]
 
         return candles
 
     except (KeyError, ValueError, TypeError, IndexError):
+        logging.warning("Invalid candle data for %s", symbol)
         return []
 
 
-# =========================
-# محاسبه RSI
-# =========================
+# ==========================================
+# RSI
+# ==========================================
 
 def calculate_rsi(candles, period=14):
     if len(candles) < period + 1:
@@ -244,20 +258,60 @@ def calculate_rsi(candles, period=14):
         return 100.0
 
     rs = avg_gain / avg_loss
+
     return 100 - (100 / (1 + rs))
 
 
-# =========================
+# ==========================================
+# تحلیل حجم
+# ==========================================
+
+def volume_analysis(candles):
+    if len(candles) < 16:
+        return 0.0
+
+    recent_volume = candles[-1]["volume"]
+
+    previous_volumes = [
+        c["volume"] for c in candles[-16:-1]
+    ]
+
+    average = sum(previous_volumes) / len(previous_volumes)
+
+    if average <= 0:
+        return 0.0
+
+    return recent_volume / average
+
+
+def text_volume_chart(candles):
+    recent = candles[-10:]
+
+    if not recent:
+        return "اطلاعات حجم موجود نیست."
+
+    maximum = max(c["volume"] for c in recent)
+
+    if maximum <= 0:
+        return "اطلاعات حجم موجود نیست."
+
+    lines = []
+
+    for candle in recent:
+        count = int(
+            candle["volume"] / maximum * 10
+        )
+
+        lines.append("█" * max(1, count))
+
+    return "\n".join(lines)
+
+
+# ==========================================
 # فشار خرید و فروش
-# =========================
+# ==========================================
 
 def trade_pressure(symbol):
-    """
-    دریافت معاملات اخیر بازار.
-    در صورت تغییر ساختار پاسخ API، فشار خرید و فروش نامشخص
-    گزارش می‌شود و مقدار ساختگی تولید نمی‌شود.
-    """
-
     data = api_get(
         NOBITEX + "/v2/trades/" + symbol,
         timeout=12
@@ -283,15 +337,17 @@ def trade_pressure(symbol):
         try:
             price = float(trade.get("price", 0))
             volume = float(trade.get("volume", 0))
-            trade_type = str(
+
+            side = str(
                 trade.get("type", trade.get("side", ""))
             ).lower()
 
             value = price * volume
 
-            if trade_type in ("buy", "bid"):
+            if side in ("buy", "bid"):
                 buy_value += value
-            elif trade_type in ("sell", "ask"):
+
+            elif side in ("sell", "ask"):
                 sell_value += value
 
         except (ValueError, TypeError):
@@ -312,54 +368,15 @@ def trade_pressure(symbol):
     }
 
 
-# =========================
-# حجم معاملات
-# =========================
-
-def volume_analysis(candles):
-    if len(candles) < 15:
-        return 0.0
-
-    recent = candles[-1]["volume"]
-    previous = [c["volume"] for c in candles[-15:-1]]
-
-    average = sum(previous) / len(previous)
-
-    if average <= 0:
-        return 0.0
-
-    return recent / average
-
-
-def text_volume_chart(candles):
-    if not candles:
-        return "اطلاعات حجم موجود نیست."
-
-    recent = candles[-10:]
-    maximum = max(c["volume"] for c in recent)
-
-    if maximum <= 0:
-        return "اطلاعات حجم موجود نیست."
-
-    lines = []
-
-    for candle in recent:
-        count = int((candle["volume"] / maximum) * 10)
-        bar = "█" * max(1, count)
-        lines.append(bar)
-
-    return "\n".join(lines)
-
-
-# =========================
-# تشخیص حمایت و مقاومت
-# =========================
+# ==========================================
+# شناسایی حمایت و مقاومت
+# ==========================================
 
 def find_pivot_levels(candles):
     supports = []
     resistances = []
 
-    if len(candles) < PIVOT_LEFT + PIVOT_RIGHT + 5:
+    if len(candles) < 10:
         return supports, resistances
 
     start = max(
@@ -370,31 +387,25 @@ def find_pivot_levels(candles):
     end = len(candles) - PIVOT_RIGHT
 
     for index in range(start, end):
-        low = candles[index]["low"]
-        high = candles[index]["high"]
+        current = candles[index]
 
         left = candles[index - PIVOT_LEFT:index]
         right = candles[index + 1:index + PIVOT_RIGHT + 1]
 
-        is_pivot_low = all(
-            low <= item["low"] for item in left + right
-        )
+        low = current["low"]
+        high = current["high"]
 
-        is_pivot_high = all(
-            high >= item["high"] for item in left + right
-        )
+        if all(
+            low <= item["low"]
+            for item in left + right
+        ):
+            supports.append(low)
 
-        if is_pivot_low and low > 0:
-            supports.append({
-                "price": low,
-                "time": candles[index]["time"]
-            })
-
-        if is_pivot_high and high > 0:
-            resistances.append({
-                "price": high,
-                "time": candles[index]["time"]
-            })
+        if all(
+            high >= item["high"]
+            for item in left + right
+        ):
+            resistances.append(high)
 
     return supports, resistances
 
@@ -403,58 +414,57 @@ def merge_nearby_levels(levels):
     if not levels:
         return []
 
-    levels = sorted(levels, key=lambda x: x["price"])
-    merged = []
+    levels = sorted(levels)
+    result = []
 
-    for level in levels:
-        price = level["price"]
-
-        if not merged:
-            merged.append({
+    for price in levels:
+        if not result:
+            result.append({
                 "price": price,
                 "count": 1
             })
             continue
 
-        previous = merged[-1]["price"]
+        previous = result[-1]["price"]
 
         distance = abs(
             percent_change(previous, price)
         )
 
         if distance <= LEVEL_MERGE_PERCENT:
-            count = merged[-1]["count"] + 1
+            count = result[-1]["count"] + 1
 
-            merged[-1]["price"] = (
-                merged[-1]["price"] * (count - 1) + price
+            result[-1]["price"] = (
+                result[-1]["price"] * (count - 1) + price
             ) / count
 
-            merged[-1]["count"] = count
+            result[-1]["count"] = count
+
         else:
-            merged.append({
+            result.append({
                 "price": price,
                 "count": 1
             })
 
-    return merged
+    return result
 
 
-def get_market_levels(candles, current_price):
+def get_market_levels(candles, price):
     supports, resistances = find_pivot_levels(candles)
 
     supports = merge_nearby_levels(supports)
     resistances = merge_nearby_levels(resistances)
 
     support_prices = [
-        item["price"]
-        for item in supports
-        if item["price"] < current_price
+        x["price"]
+        for x in supports
+        if x["price"] < price
     ]
 
     resistance_prices = [
-        item["price"]
-        for item in resistances
-        if item["price"] > current_price
+        x["price"]
+        for x in resistances
+        if x["price"] > price
     ]
 
     support_prices.sort(reverse=True)
@@ -466,9 +476,9 @@ def get_market_levels(candles, current_price):
     }
 
 
-# =========================
-# حد ضرر و اهداف واقعی
-# =========================
+# ==========================================
+# اهداف و حد ضرر
+# ==========================================
 
 def calculate_targets_and_stop(candles, price, direction):
     levels = get_market_levels(candles, price)
@@ -479,10 +489,11 @@ def calculate_targets_and_stop(candles, price, direction):
     targets = []
 
     if direction == "BUY":
+
         for target in resistances:
             distance = percent_change(price, target)
 
-            if distance > 0:
+            if distance >= MIN_TARGET_DISTANCE_PERCENT:
                 targets.append({
                     "price": target,
                     "percent": distance
@@ -491,26 +502,29 @@ def calculate_targets_and_stop(candles, price, direction):
         if supports:
             stop = supports[0] * 0.998
             stop_reason = "زیر نزدیک‌ترین حمایت"
+
         else:
             stop = price * 0.985
-            stop_reason = "حد ضرر جایگزین ۱.۵ درصدی"
+            stop_reason = "حد جایگزین ۱.۵ درصدی"
 
     else:
-        for target in supports:
-            distance = percent_change(price, target)
 
-            if distance < 0:
+        for target in supports:
+            distance = abs(percent_change(price, target))
+
+            if distance >= MIN_TARGET_DISTANCE_PERCENT:
                 targets.append({
                     "price": target,
-                    "percent": abs(distance)
+                    "percent": distance
                 })
 
         if resistances:
             stop = resistances[0] * 1.002
             stop_reason = "بالای نزدیک‌ترین مقاومت"
+
         else:
             stop = price * 1.015
-            stop_reason = "حد ضرر جایگزین ۱.۵ درصدی"
+            stop_reason = "حد جایگزین ۱.۵ درصدی"
 
     return {
         "targets": targets[:3],
@@ -541,9 +555,9 @@ def levels_text(info, direction):
         )
 
     if direction == "BUY":
-        lines.append("🎯 اهداف خرید بر اساس مقاومت‌های واقعی:")
+        lines.append("🎯 اهداف خرید بر اساس مقاومت‌ها:")
     else:
-        lines.append("🎯 اهداف خروج بر اساس حمایت‌های واقعی:")
+        lines.append("🎯 اهداف خروج بر اساس حمایت‌ها:")
 
     if info["targets"]:
         for index, target in enumerate(info["targets"], 1):
@@ -553,13 +567,13 @@ def levels_text(info, direction):
             )
     else:
         lines.append(
-            "سطح معتبر برای هدف‌گذاری پیدا نشد؛ "
-            "هدف ساختگی نمایش داده نمی‌شود."
+            "هدف معتبر با فاصله کافی پیدا نشد."
         )
 
     lines.append(
         f"🛑 حد ضرر: {info['stop']:.8g}"
     )
+
     lines.append(
         f"مبنای حد ضرر: {info['stop_reason']}"
     )
@@ -567,91 +581,129 @@ def levels_text(info, direction):
     return "\n".join(lines)
 
 
-# =========================
-# تشخیص کف و سقف کوتاه‌مدت
-# =========================
+# ==========================================
+# تأیید برگشت از سقف یا کف
+# ==========================================
 
-def find_latest_pivot(candles):
-    if len(candles) < 10:
+def find_confirmed_pivot(candles):
+    if len(candles) < 15:
         return None
 
     recent = candles[-12:]
 
-    low_candle = min(recent, key=lambda x: x["low"])
-    high_candle = max(recent, key=lambda x: x["high"])
-
     current = candles[-1]
+    previous = candles[-2]
+
+    low_candle = min(
+        recent[:-1],
+        key=lambda x: x["low"]
+    )
+
+    high_candle = max(
+        recent[:-1],
+        key=lambda x: x["high"]
+    )
+
     price = current["close"]
 
-    rise = percent_change(low_candle["low"], price)
-    fall = percent_change(high_candle["high"], price)
+    rise = percent_change(
+        low_candle["low"],
+        price
+    )
+
+    fall = percent_change(
+        high_candle["high"],
+        price
+    )
+
+    bullish_confirmation = (
+        current["close"] > current["open"]
+        and current["close"] > previous["close"]
+        and percent_change(
+            current["open"],
+            current["close"]
+        ) >= MIN_CANDLE_CHANGE
+    )
+
+    bearish_confirmation = (
+        current["close"] < current["open"]
+        and current["close"] < previous["close"]
+        and percent_change(
+            current["open"],
+            current["close"]
+        ) <= -MIN_CANDLE_CHANGE
+    )
 
     if (
         0.35 <= rise <= 1.5
-        and current["close"] > current["open"]
+        and bullish_confirmation
     ):
-        return {
-            "direction": "BUY",
-            "pivot": low_candle["low"]
-        }
+        return "BUY"
 
     if (
         -1.5 <= fall <= -0.35
-        and current["close"] < current["open"]
+        and bearish_confirmation
     ):
-        return {
-            "direction": "SELL",
-            "pivot": high_candle["high"]
-        }
+        return "SELL"
 
     return None
 
 
-# =========================
+# ==========================================
 # تشخیص حرکت زودهنگام
-# =========================
+# ==========================================
 
-def detect_early_move(
-    candles,
-    pressure,
-    ratio,
-    change
-):
+def detect_early_move(candles, pressure, ratio):
+    # بدون داده معتبر معاملات، سیگنال صادر نمی‌شود.
     if pressure is None:
         return None
 
+    if ratio < PRE_VOLUME_MIN:
+        return None
+
+    current = candles[-1]
+    previous = candles[-2]
+
+    change = percent_change(
+        previous["close"],
+        current["close"]
+    )
+
     buy_pressure = pressure["buy_pressure"]
     sell_pressure = pressure["sell_pressure"]
-    net = pressure["net"]
 
+    # خرید: فشار خرید و کندل مثبت
     if (
-        ratio >= PRE_VOLUME_MIN
-        and buy_pressure >= PRE_PRESSURE_MIN
-        and net > 0
-        and -1.0 < change < PUMP_CHANGE_MAX
+        buy_pressure >= PRE_PRESSURE_MIN
+        and pressure["net"] > 0
+        and current["close"] > current["open"]
+        and change > 0
+        and change < 2.5
     ):
         return {
             "direction": "BUY",
-            "kind": "احتمال ورود پول و رشد"
+            "kind": "احتمال افزایش تقاضا"
         }
 
+    # فروش: فشار فروش و کندل منفی
     if (
-        ratio >= PRE_VOLUME_MIN
-        and sell_pressure >= PRE_PRESSURE_MIN
-        and net < 0
-        and -PUMP_CHANGE_MAX < change < 1.0
+        sell_pressure >= PRE_PRESSURE_MIN
+        and pressure["net"] < 0
+        and current["close"] < current["open"]
+        and change < 0
+        and change > -2.5
     ):
         return {
             "direction": "SELL",
-            "kind": "احتمال افزایش فشار فروش"
+            "kind": "احتمال افزایش عرضه"
         }
 
     return None
 
 
-# =========================
-# ساخت پیام تلگرام
-# =========================
+# ==========================================
+# ساخت پیام
+# ==========================================
 
 def make_message(
     market,
@@ -662,7 +714,8 @@ def make_message(
     direction,
     signal_type
 ):
-    price = market["price"]
+    price = candles[-1]["close"]
+
     levels = calculate_targets_and_stop(
         candles,
         price,
@@ -670,11 +723,12 @@ def make_message(
     )
 
     if direction == "BUY":
-        title = "🟢 سیگنال بررسی خرید"
-        explanation = "احتمال برگشت یا افزایش تقاضا"
+        title = "🟢 هشدار بررسی خرید"
+        explanation = "احتمال افزایش تقاضا یا برگشت صعودی"
+
     else:
-        title = "🔴 هشدار خروج / کاهش ریسک"
-        explanation = "احتمال ضعف قیمت یا افزایش عرضه"
+        title = "🔴 هشدار بررسی خروج"
+        explanation = "احتمال افزایش عرضه یا برگشت نزولی"
 
     if pressure:
         pressure_text = (
@@ -684,10 +738,10 @@ def make_message(
             f"ارزش فروش: {fmt_money(pressure['sell'])}\n"
             f"جریان خالص پول: {fmt_money(pressure['net'])}"
         )
+
     else:
         pressure_text = (
-            "قدرت خریدار و فروشنده: نامشخص "
-            "(داده معاملات دریافت نشد)"
+            "اطلاعات قدرت خریدار و فروشنده موجود نیست."
         )
 
     message = (
@@ -700,7 +754,7 @@ def make_message(
         f"تحلیل: {explanation}\n"
         f"━━━━━━━━━━━━━━\n"
         f"📊 حجم معاملات:\n"
-        f"حجم نسبت به میانگین: {ratio:.2f} برابر\n"
+        f"نسبت حجم به میانگین: {ratio:.2f} برابر\n"
         f"{text_volume_chart(candles)}\n"
         f"━━━━━━━━━━━━━━\n"
         f"📈 قدرت بازار:\n"
@@ -710,16 +764,16 @@ def make_message(
         f"📍 حمایت و مقاومت:\n"
         f"{levels_text(levels, direction)}\n"
         f"━━━━━━━━━━━━━━\n"
-        f"⏱ زمان: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
-        f"⚠️ این پیام تحلیل خودکار است، نه توصیه قطعی خرید یا فروش."
+        f"زمان: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
+        f"⚠️ تحلیل خودکار است و تضمین سود ندارد."
     )
 
     return message
 
 
-# =========================
-# بررسی هر بازار
-# =========================
+# ==========================================
+# اسکن هر ارز
+# ==========================================
 
 def scan_market(market, state):
     symbol = market["symbol"]
@@ -727,7 +781,7 @@ def scan_market(market, state):
     candles = get_candles(symbol)
 
     if len(candles) < 25:
-        logging.info("%s: کندل کافی نیست.", symbol)
+        logging.info("%s: insufficient candles", symbol)
         return
 
     price = candles[-1]["close"]
@@ -740,23 +794,25 @@ def scan_market(market, state):
 
     pressure = trade_pressure(symbol)
 
-    change = percent_change(
-        candles[-2]["close"],
-        candles[-1]["close"]
-    )
-
-    signal = detect_early_move(
-        candles,
-        pressure,
-        ratio,
-        change
-    )
-
-    pivot = find_latest_pivot(candles)
+    # اگر داده معاملات موجود نباشد،
+    # هیچ هشدار خرید یا فروش صادر نمی‌شود.
+    if pressure is None:
+        logging.warning(
+            "%s: trade pressure unavailable; signals skipped.",
+            symbol
+        )
+        return
 
     # هشدار حرکت زودهنگام
-    if signal:
-        direction = signal["direction"]
+    early = detect_early_move(
+        candles,
+        pressure,
+        ratio
+    )
+
+    if early:
+        direction = early["direction"]
+
         key = symbol + "_EARLY_" + direction
 
         last_time = state.get(key, 0)
@@ -769,16 +825,29 @@ def scan_market(market, state):
                 ratio,
                 rsi,
                 direction,
-                signal["kind"]
+                early["kind"]
             )
 
             if send_telegram(message):
                 state[key] = time.time()
 
-    # هشدار برگشت از کف یا سقف
-    if pivot:
-        direction = pivot["direction"]
-        key = symbol + "_PIVOT_" + direction
+    # هشدار برگشت تأییدشده
+    pivot_direction = find_confirmed_pivot(candles)
+
+    if pivot_direction:
+        # برای برگشت هم حجم غیرعادی لازم است.
+        if ratio < PRE_VOLUME_MIN:
+            return
+
+        # تأیید قدرت بازار نیز الزامی است.
+        if pivot_direction == "BUY":
+            if pressure["buy_pressure"] < PRE_PRESSURE_MIN:
+                return
+        else:
+            if pressure["sell_pressure"] < PRE_PRESSURE_MIN:
+                return
+
+        key = symbol + "_PIVOT_" + pivot_direction
 
         last_time = state.get(key, 0)
 
@@ -789,24 +858,24 @@ def scan_market(market, state):
                 pressure,
                 ratio,
                 rsi,
-                direction,
-                "برگشت احتمالی از کف یا سقف کوتاه‌مدت"
+                pivot_direction,
+                "برگشت احتمالی با تأیید کندل و فشار معاملات"
             )
 
             if send_telegram(message):
                 state[key] = time.time()
 
 
-# =========================
+# ==========================================
 # اجرای اسکنر
-# =========================
+# ==========================================
 
 def main():
-    logging.info("Nobitex scanner started.")
+    logging.info("Scanner started.")
 
     if not BOT_TOKEN or not CHAT_ID:
         logging.error(
-            "توکن تلگرام یا شناسه چت در متغیرهای محیطی موجود نیست."
+            "TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID missing."
         )
         return
 
@@ -815,7 +884,7 @@ def main():
     markets = get_markets()
 
     if not markets:
-        logging.error("بازارها دریافت نشدند.")
+        logging.error("No markets received.")
         return
 
     logging.info(
@@ -831,6 +900,7 @@ def main():
             )
 
             scan_market(market, state)
+
             save_state(state)
 
             time.sleep(SCAN_DELAY)
@@ -838,7 +908,7 @@ def main():
         except Exception:
             logging.exception(
                 "Error scanning %s",
-                market.get("symbol", "unknown")
+                market["symbol"]
             )
 
     save_state(state)
