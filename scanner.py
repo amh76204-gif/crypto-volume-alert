@@ -3,6 +3,7 @@ import time
 import json
 import logging
 import requests
+import math
 from datetime import datetime
 
 # ==========================================
@@ -27,19 +28,10 @@ PIVOT_RIGHT = 2
 
 LEVEL_MERGE_PERCENT = 0.15
 
-# حداقل فاصله هدف از قیمت فعلی
 MIN_TARGET_DISTANCE_PERCENT = 0.60
-
-# حجم باید حداقل 1.3 برابر میانگین باشد
 PRE_VOLUME_MIN = 1.3
-
-# حداقل قدرت خریدار یا فروشنده
 PRE_PRESSURE_MIN = 60
-
-# فاصله زمانی تکرار هشدار
 MIN_SIGNAL_GAP = 1800
-
-# حداقل تغییر قیمت برای تأیید کندل
 MIN_CANDLE_CHANGE = 0.10
 
 logging.basicConfig(
@@ -369,6 +361,58 @@ def trade_pressure(symbol):
 
 
 # ==========================================
+# اعتبارسنجی فشار معاملات
+# ==========================================
+
+def is_valid_pressure(pressure):
+    if not isinstance(pressure, dict):
+        return False
+
+    required = (
+        "buy",
+        "sell",
+        "total",
+        "net",
+        "buy_pressure",
+        "sell_pressure"
+    )
+
+    try:
+        values = {
+            key: float(pressure[key])
+            for key in required
+        }
+    except (KeyError, TypeError, ValueError):
+        return False
+
+    if not all(
+        math.isfinite(value)
+        for value in values.values()
+    ):
+        return False
+
+    if values["total"] <= 0:
+        return False
+
+    if values["buy"] < 0 or values["sell"] < 0:
+        return False
+
+    if not 0 <= values["buy_pressure"] <= 100:
+        return False
+
+    if not 0 <= values["sell_pressure"] <= 100:
+        return False
+
+    if abs(
+        values["buy_pressure"] +
+        values["sell_pressure"] - 100
+    ) > 0.1:
+        return False
+
+    return True
+
+
+# ==========================================
 # شناسایی حمایت و مقاومت
 # ==========================================
 
@@ -654,8 +698,7 @@ def find_confirmed_pivot(candles):
 # ==========================================
 
 def detect_early_move(candles, pressure, ratio):
-    # بدون داده معتبر معاملات، سیگنال صادر نمی‌شود.
-    if pressure is None:
+    if not is_valid_pressure(pressure):
         return None
 
     if ratio < PRE_VOLUME_MIN:
@@ -672,7 +715,6 @@ def detect_early_move(candles, pressure, ratio):
     buy_pressure = pressure["buy_pressure"]
     sell_pressure = pressure["sell_pressure"]
 
-    # خرید: فشار خرید و کندل مثبت
     if (
         buy_pressure >= PRE_PRESSURE_MIN
         and pressure["net"] > 0
@@ -685,7 +727,6 @@ def detect_early_move(candles, pressure, ratio):
             "kind": "احتمال افزایش تقاضا"
         }
 
-    # فروش: فشار فروش و کندل منفی
     if (
         sell_pressure >= PRE_PRESSURE_MIN
         and pressure["net"] < 0
@@ -714,6 +755,13 @@ def make_message(
     direction,
     signal_type
 ):
+    if not is_valid_pressure(pressure):
+        logging.warning(
+            "%s: invalid trade pressure; message blocked.",
+            market["symbol"]
+        )
+        return None
+
     price = candles[-1]["close"]
 
     levels = calculate_targets_and_stop(
@@ -730,19 +778,13 @@ def make_message(
         title = "🔴 هشدار بررسی خروج"
         explanation = "احتمال افزایش عرضه یا برگشت نزولی"
 
-    if pressure:
-        pressure_text = (
-            f"قدرت خریداران: {pressure['buy_pressure']:.1f}٪\n"
-            f"قدرت فروشندگان: {pressure['sell_pressure']:.1f}٪\n"
-            f"ارزش خرید: {fmt_money(pressure['buy'])}\n"
-            f"ارزش فروش: {fmt_money(pressure['sell'])}\n"
-            f"جریان خالص پول: {fmt_money(pressure['net'])}"
-        )
-
-    else:
-        pressure_text = (
-            "اطلاعات قدرت خریدار و فروشنده موجود نیست."
-        )
+    pressure_text = (
+        f"قدرت خریداران: {pressure['buy_pressure']:.1f}٪\n"
+        f"قدرت فروشندگان: {pressure['sell_pressure']:.1f}٪\n"
+        f"ارزش خرید: {fmt_money(pressure['buy'])}\n"
+        f"ارزش فروش: {fmt_money(pressure['sell'])}\n"
+        f"جریان خالص پول: {fmt_money(pressure['net'])}"
+    )
 
     message = (
         f"{title}\n"
@@ -794,11 +836,9 @@ def scan_market(market, state):
 
     pressure = trade_pressure(symbol)
 
-    # اگر داده معاملات موجود نباشد،
-    # هیچ هشدار خرید یا فروش صادر نمی‌شود.
-    if pressure is None:
+    if not is_valid_pressure(pressure):
         logging.warning(
-            "%s: trade pressure unavailable; signals skipped.",
+            "%s: invalid or unavailable trade pressure; signals skipped.",
             symbol
         )
         return
@@ -828,18 +868,16 @@ def scan_market(market, state):
                 early["kind"]
             )
 
-            if send_telegram(message):
+            if message and send_telegram(message):
                 state[key] = time.time()
 
     # هشدار برگشت تأییدشده
     pivot_direction = find_confirmed_pivot(candles)
 
     if pivot_direction:
-        # برای برگشت هم حجم غیرعادی لازم است.
         if ratio < PRE_VOLUME_MIN:
             return
 
-        # تأیید قدرت بازار نیز الزامی است.
         if pivot_direction == "BUY":
             if pressure["buy_pressure"] < PRE_PRESSURE_MIN:
                 return
@@ -862,7 +900,7 @@ def scan_market(market, state):
                 "برگشت احتمالی با تأیید کندل و فشار معاملات"
             )
 
-            if send_telegram(message):
+            if message and send_telegram(message):
                 state[key] = time.time()
 
 
