@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 import os
 import time
 import json
@@ -5,13 +6,14 @@ import logging
 import requests
 import math
 import re
+import html
 import hashlib
 import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
 from datetime import datetime, timezone, timedelta
 
 # ==========================================
-# طھظ†ط¸غŒظ…ط§طھ
+# تنظیمات
 # ==========================================
 
 NOBITEX = "https://apiv2.nobitex.ir"
@@ -81,7 +83,7 @@ session.headers.update({"User-Agent": "Nobitex-Scanner/4.0"})
 
 
 # ==========================================
-# ط§ط¨ط²ط§ط±ظ‡ط§غŒ ط¹ظ…ظˆظ…غŒ
+# ابزارهای عمومی
 # ==========================================
 
 def api_get(url, params=None, timeout=15):
@@ -104,7 +106,7 @@ def send_telegram(message):
     try:
         r = session.post(
             url,
-            data={
+            json={
                 "chat_id": CHAT_ID,
                 "text": message,
                 "disable_web_page_preview": True
@@ -168,10 +170,8 @@ def has_recent_opposite_signal(
     return False
 
 
-
-
 # ==========================================
-# ط§ط®ط¨ط§ط± ظ…ط±طھط¨ط· ط±ظ…ط²ط§ط±ط²ظ‡ط§ (RSS)
+# اخبار مرتبط رمزارزها (RSS)
 # ==========================================
 
 NEWS_FEEDS = [
@@ -269,6 +269,7 @@ COIN_NAMES = {
     "USTC": ["terrausd classic"],
 }
 
+
 def _clean_news_text(value):
     if not value:
         return ""
@@ -278,7 +279,7 @@ def _clean_news_text(value):
 
 
 def fetch_crypto_news():
-    """Fetch RSS news once per scan run. Failure never interrupts market scanning."""
+    """دریافت اخبار RSS — خطای شبکه اسکن بازار را متوقف نمی‌کند."""
     items = []
     seen = set()
     now = datetime.now(timezone.utc)
@@ -320,7 +321,6 @@ def fetch_crypto_news():
                         published = published.replace(tzinfo=timezone.utc)
                     published = published.astimezone(timezone.utc)
                 except Exception:
-                    # طھط§ط±غŒط® ظ†ط§ظ…ط¹طھط¨ط± ط±ط§ ظˆط§ط±ط¯ ط®ط¨ط±ظ‡ط§غŒ طھط§ط²ظ‡ ظ†ظ…غŒâ€Œع©ظ†غŒظ….
                     continue
 
                 if published < cutoff or published > now + timedelta(hours=1):
@@ -350,13 +350,12 @@ def fetch_crypto_news():
 
 
 def get_relevant_news(market, news_items, state):
-    """Return fresh, symbol-relevant, not-yet-sent news for this market."""
+    """اخبار تازه، مرتبط با نماد و ارسال‌نشده برای همین بازار."""
     if not news_items:
         return [], []
 
     symbol = market["name"].upper()
     names = COIN_NAMES.get(symbol, [])
-    # Ticker-only matching is limited to symbols with at least 3 characters.
     ticker_pattern = (
         re.compile(r"(?<![A-Z0-9])" + re.escape(symbol) + r"(?![A-Z0-9])", re.I)
         if len(symbol) >= 3 else None
@@ -389,7 +388,7 @@ def get_relevant_news(market, news_items, state):
 
 
 # ==========================================
-# ط¯ط±غŒط§ظپطھ ط¯ط§ط¯ظ‡â€Œظ‡ط§
+# دریافت داده‌ها
 # ==========================================
 
 def get_markets():
@@ -462,7 +461,6 @@ def get_candles(symbol):
                 "volume": float(data["v"][i])
             })
 
-        # ط­ط°ظپ ع©ظ†ط¯ظ„ ط¯ط± ط­ط§ظ„ طھط´ع©غŒظ„
         if len(candles) > 1:
             candles = candles[:-1]
 
@@ -573,21 +571,18 @@ def volume_analysis(candles):
 
 
 # ==========================================
-# ط§غŒع†غŒظ…ظˆع©ظˆ
+# ایچیموکو
 # ==========================================
 
 def calculate_ichimoku_lines(candles):
     if len(candles) < ICHIMOKU_KIJUN_PERIOD:
         return None
 
-    tenkan_period = ICHIMOKU_TENKAN_PERIOD
-    kijun_period = ICHIMOKU_KIJUN_PERIOD
+    tenkan_high = max(c["high"] for c in candles[-ICHIMOKU_TENKAN_PERIOD:])
+    tenkan_low = min(c["low"] for c in candles[-ICHIMOKU_TENKAN_PERIOD:])
 
-    tenkan_high = max(c["high"] for c in candles[-tenkan_period:])
-    tenkan_low = min(c["low"] for c in candles[-tenkan_period:])
-
-    kijun_high = max(c["high"] for c in candles[-kijun_period:])
-    kijun_low = min(c["low"] for c in candles[-kijun_period:])
+    kijun_high = max(c["high"] for c in candles[-ICHIMOKU_KIJUN_PERIOD:])
+    kijun_low = min(c["low"] for c in candles[-ICHIMOKU_KIJUN_PERIOD:])
 
     tenkan = (tenkan_high + tenkan_low) / 2
     kijun = (kijun_high + kijun_low) / 2
@@ -622,20 +617,18 @@ def detect_ichimoku_touch(candles):
 
     if current_touch:
         event = "overlap" if previous_touch else "touch"
-
         return {
             "event": event,
             "tenkan": current["tenkan"],
             "kijun": current["kijun"],
-            "direction": "طھظ…ط§ط³ ظˆ ظ‡ظ…â€Œظ¾ظˆط´ط§ظ†غŒ"
+            "direction": "تماس و هم‌پوشانی"
         }
 
     if (
         not previous_touch
         and previous_diff * current_diff < 0
     ):
-        direction = "طµط¹ظˆط¯غŒ" if current_diff > 0 else "ظ†ط²ظˆظ„غŒ"
-
+        direction = "صعودی" if current_diff > 0 else "نزولی"
         return {
             "event": "cross",
             "tenkan": current["tenkan"],
@@ -646,26 +639,8 @@ def detect_ichimoku_touch(candles):
     return None
 
 
-def make_ichimoku_message(market, price, info):
-    event_names = {
-        "cross": "طھظ‚ط§ط·ط¹ ظˆ ط¹ط¨ظˆط± ط®ط·ظˆط·",
-        "touch": "ط¨ط±ط®ظˆط±ط¯ ظˆ طھظ…ط§ط³ ط®ط·ظˆط·",
-        "overlap": "ط±ظˆغŒâ€Œظ‡ظ…â€Œط§ظپطھط§ط¯ظ† ط®ط·ظˆط·"
-    }
-
-    return (
-        "âڑ، ظ‡ط´ط¯ط§ط± ط§غŒع†غŒظ…ظˆع©ظˆ\n"
-        f"ًں’ژ {market['name']}/USDT\n"
-        f"ًں’µ ظ‚غŒظ…طھ: {price:.6g}\n"
-        f"ًں“چ ظˆط¶ط¹غŒطھ: {event_names.get(info['event'], 'طھط؛غŒغŒط± ط®ط·ظˆط·')}\n"
-        f"ًں“ٹ ط¬ظ‡طھ: {info['direction']}\n"
-        f"ًں”¹ طھظ†ع©ط§ظ†â€Œط³ظ†: {info['tenkan']:.6g}\n"
-        f"ًں”¹ ع©غŒط¬ظˆظ†â€Œط³ظ†: {info['kijun']:.6g}"
-    )
-
-
 # ==========================================
-# ظ†ظ…ظˆط¯ط§ط± ظ‚ط¯ط±طھ ط®ط±غŒط¯/ظپط±ظˆط´
+# نمودار قدرت خرید/فروش
 # ==========================================
 
 def pressure_left_right_chart(pressure):
@@ -678,28 +653,28 @@ def pressure_left_right_chart(pressure):
     left_len = max(1, min(10, int(round(sell_p / 10))))
     right_len = max(1, min(10, int(round(buy_p / 10))))
 
-    left_bar = "ًں”´" * left_len
-    right_bar = "ًںں¢" * right_len
+    left_bar = "🔴" * left_len
+    right_bar = "🟢" * right_len
 
     if buy_p >= 70:
-        status = "ًںں¢ ظپط´ط§ط± ط®ط±غŒط¯ ظ‚ظˆغŒ"
+        status = "🟢 فشار خرید قوی"
     elif sell_p >= 70:
-        status = "ًں”´ ظپط´ط§ط± ظپط±ظˆط´ ظ‚ظˆغŒ"
+        status = "🔴 فشار فروش قوی"
     elif buy_p > sell_p:
-        status = "ًںں¢ ط®ط±غŒط¯ط§ط±ط§ظ† ط؛ط§ظ„ط¨"
+        status = "🟢 خریداران غالب"
     else:
-        status = "ًں”´ ظپط±ظˆط´ظ†ط¯ع¯ط§ظ† ط؛ط§ظ„ط¨"
+        status = "🔴 فروشندگان غالب"
 
     return (
-        f"ًں”´ ظپط±ظˆط´ظ†ط¯ظ‡: {sell_p:.1f}ظھ\n"
-        f"ًںں¢ ط®ط±غŒط¯ط§ط±: {buy_p:.1f}ظھ\n"
-        f"{left_bar}â”ƒ{right_bar}\n"
+        f"🔴 فروشنده: {sell_p:.1f}٪\n"
+        f"🟢 خریدار: {buy_p:.1f}٪\n"
+        f"{left_bar}┃{right_bar}\n"
         f"{status}"
     )
 
 
 # ==========================================
-# ط³ظ‚ظپ/ع©ظپ Swing
+# سقف/کف Swing
 # ==========================================
 
 def detect_swing_points(candles):
@@ -760,45 +735,36 @@ def get_swing_signal(candles):
     for s in reversed(confirmed):
         if s["type"] == "HIGH" and last_high is None:
             last_high = s
-
         if s["type"] == "LOW" and last_low is None:
             last_low = s
 
     if last_high:
         d = percent_change(price, last_high["price"])
-
         if (
             d <= -SWING_MIN_DISTANCE_PCT
             and current["close"] < current["open"]
             and current["close"] < prev["close"]
-            and percent_change(
-                current["open"],
-                current["close"]
-            ) <= -MIN_CANDLE_CHANGE
+            and percent_change(current["open"], current["close"]) <= -MIN_CANDLE_CHANGE
         ):
             return {
                 "direction": "SELL",
                 "swing_price": last_high["price"],
-                "swing_type": "ط³ظ‚ظپ ظ…ط­ظ„غŒ (Swing High)",
+                "swing_type": "سقف محلی (Swing High)",
                 "distance_pct": abs(d)
             }
 
     if last_low:
         d = percent_change(last_low["price"], price)
-
         if (
             d >= SWING_MIN_DISTANCE_PCT
             and current["close"] > current["open"]
             and current["close"] > prev["close"]
-            and percent_change(
-                current["open"],
-                current["close"]
-            ) >= MIN_CANDLE_CHANGE
+            and percent_change(current["open"], current["close"]) >= MIN_CANDLE_CHANGE
         ):
             return {
                 "direction": "BUY",
                 "swing_price": last_low["price"],
-                "swing_type": "ع©ظپ ظ…ط­ظ„غŒ (Swing Low)",
+                "swing_type": "کف محلی (Swing Low)",
                 "distance_pct": d
             }
 
@@ -806,7 +772,7 @@ def get_swing_signal(candles):
 
 
 # ==========================================
-# ظ¾ط§ظ…ظ¾/ط¯ط§ظ…ظ¾ ظˆ ظ¾غŒط´â€Œط¨غŒظ†غŒ
+# پامپ/دامپ و پیش‌بینی
 # ==========================================
 
 def detect_pump(candles, ratio, pressure):
@@ -821,12 +787,7 @@ def detect_pump(candles, ratio, pressure):
         return None
 
     gain = percent_change(start, end)
-
-    max_body = max(
-        abs(percent_change(c["open"], c["close"]))
-        for c in recent
-    )
-
+    max_body = max(abs(percent_change(c["open"], c["close"])) for c in recent)
     current = candles[-1]
 
     if (
@@ -837,19 +798,10 @@ def detect_pump(candles, ratio, pressure):
         and pressure["buy_pressure"] >= 60
     ):
         sev = (
-            "ط´ط¯غŒط¯ ًں”¥ًں”¥ًں”¥"
-            if gain >= 15 or ratio >= 6
-            else (
-                "ظ…طھظˆط³ط· ًں”¥ًں”¥"
-                if gain >= 10 or ratio >= 4
-                else "ط®ظپغŒظپ ًں”¥"
-            )
+            "شدید 🔥🔥🔥" if gain >= 15 or ratio >= 6
+            else ("متوسط 🔥🔥" if gain >= 10 or ratio >= 4 else "خفیف 🔥")
         )
-
-        return {
-            "gain_pct": gain,
-            "severity": sev
-        }
+        return {"gain_pct": gain, "severity": sev}
 
     return None
 
@@ -883,19 +835,12 @@ def detect_dump(candles, ratio, pressure):
 
     if flash or normal:
         sev = (
-            "ط±غŒط²ط´ ظ†ط§ع¯ظ‡ط§ظ†غŒ âڑ،âڑ،âڑ،"
-            if flash
+            "ریزش ناگهانی ⚡⚡⚡" if flash
             else (
-                "ط´ط¯غŒط¯ ًں”¥ًں”¥ًں”¥"
-                if drop <= -15 or ratio >= 6
-                else (
-                    "ظ…طھظˆط³ط· ًں”¥ًں”¥"
-                    if drop <= -10 or ratio >= 4
-                    else "ط®ظپغŒظپ ًں”¥"
-                )
+                "شدید 🔥🔥🔥" if drop <= -15 or ratio >= 6
+                else ("متوسط 🔥🔥" if drop <= -10 or ratio >= 4 else "خفیف 🔥")
             )
         )
-
         return {
             "drop_pct": abs(drop),
             "single_pct": single,
@@ -914,7 +859,6 @@ def detect_pre_pump(candles, pressure, ratio):
         return None
 
     bp = pressure["buy_pressure"]
-
     if not (PRE_PRES_MIN <= bp <= PRE_PRES_MAX):
         return None
 
@@ -926,7 +870,6 @@ def detect_pre_pump(candles, pressure, ratio):
         return None
 
     squeeze = ((hmax - lmin) / lmin) * 100
-
     if squeeze > PRE_SQUEEZE_MAX_RANGE:
         return None
 
@@ -959,7 +902,6 @@ def detect_pre_dump(candles, pressure, ratio):
         return None
 
     sp = pressure["sell_pressure"]
-
     if not (PRE_PRES_MIN <= sp <= PRE_PRES_MAX):
         return None
 
@@ -971,7 +913,6 @@ def detect_pre_dump(candles, pressure, ratio):
         return None
 
     squeeze = ((hmax - lmin) / lmin) * 100
-
     if squeeze > PRE_SQUEEZE_MAX_RANGE:
         return None
 
@@ -1007,32 +948,24 @@ def detect_suspicious_volume(candles, pressure, ratio):
     sp = pressure["sell_pressure"]
     net = pressure["net"]
 
-    level = (
-        "âڑ ï¸ڈ ط¨ط­ط±ط§ظ†غŒ"
-        if ratio >= CRITICAL_VOL_RATIO
-        else "âڑ ï¸ڈ ظ…ط´ع©ظˆع©"
-    )
+    level = "⚠️ بحرانی" if ratio >= CRITICAL_VOL_RATIO else "⚠️ مشکوک"
 
     if net > 0 and bp >= 60:
-        side = "ًںں¢ ط­ط¬ظ… ظ…ط´ع©ظˆع© ط®ط±غŒط¯ (ظˆط±ظˆط¯ ظ¾ظˆظ„)"
+        side = "🟢 حجم مشکوک خرید (ورود پول)"
     elif net < 0 and sp >= 60:
-        side = "ًں”´ ط­ط¬ظ… ظ…ط´ع©ظˆع© ظپط±ظˆط´ (ط®ط±ظˆط¬ ظ¾ظˆظ„)"
+        side = "🔴 حجم مشکوک فروش (خروج پول)"
     elif is_bullish and bp >= 50:
-        side = "ًںں¢ ط­ط¬ظ… ظ…ط´ع©ظˆع© ط¯ط± ط¬ظ‡طھ ط®ط±غŒط¯"
+        side = "🟢 حجم مشکوک در جهت خرید"
     elif not is_bullish and sp >= 50:
-        side = "ًں”´ ط­ط¬ظ… ظ…ط´ع©ظˆع© ط¯ط± ط¬ظ‡طھ ظپط±ظˆط´"
+        side = "🔴 حجم مشکوک در جهت فروش"
     else:
-        side = "ًںں، ط­ط¬ظ… ظ…ط´ع©ظˆع© ط¯ظˆط·ط±ظپظ‡"
+        side = "🟡 حجم مشکوک دوطرفه"
 
-    return {
-        "level": level,
-        "side": side,
-        "net_flow": net
-    }
+    return {"level": level, "side": side, "net_flow": net}
 
 
 # ==========================================
-# ط­ظ…ط§غŒطھ/ظ…ظ‚ط§ظˆظ…طھ ظˆ ط§ظ‡ط¯ط§ظپ
+# حمایت/مقاومت و اهداف
 # ==========================================
 
 def find_pivot_levels(candles):
@@ -1075,9 +1008,7 @@ def merge_nearby_levels(levels):
 
         if abs(percent_change(prev, p)) <= LEVEL_MERGE_PERCENT:
             cnt = res[-1]["count"] + 1
-            res[-1]["price"] = (
-                res[-1]["price"] * (cnt - 1) + p
-            ) / cnt
+            res[-1]["price"] = (res[-1]["price"] * (cnt - 1) + p) / cnt
             res[-1]["count"] = cnt
         else:
             res.append({"price": p, "count": 1})
@@ -1087,28 +1018,17 @@ def merge_nearby_levels(levels):
 
 def get_levels(candles, price):
     supports, resistances = find_pivot_levels(candles)
-
     supports = merge_nearby_levels(supports)
     resistances = merge_nearby_levels(resistances)
 
-    sp = sorted(
-        [x["price"] for x in supports if x["price"] < price],
-        reverse=True
-    )[:3]
+    sp = sorted([x["price"] for x in supports if x["price"] < price], reverse=True)[:3]
+    rp = sorted([x["price"] for x in resistances if x["price"] > price])[:3]
 
-    rp = sorted(
-        [x["price"] for x in resistances if x["price"] > price]
-    )[:3]
-
-    return {
-        "supports": sp,
-        "resistances": rp
-    }
+    return {"supports": sp, "resistances": rp}
 
 
 def calculate_targets_and_stop(candles, price, direction, swing_price):
     levels = get_levels(candles, price)
-
     supports = levels["supports"]
     resistances = levels["resistances"]
     targets = []
@@ -1122,23 +1042,11 @@ def calculate_targets_and_stop(candles, price, direction, swing_price):
 
         for t in resistances[1:]:
             d = percent_change(price, t)
-
             if d >= MIN_TARGET_DISTANCE_PERCENT:
-                targets.append({
-                    "price": t,
-                    "percent": d
-                })
+                targets.append({"price": t, "percent": d})
 
-        stop = (
-            swing_price * 0.998
-            if swing_price < price
-            else price * 0.985
-        )
-
-        stop = min(
-            stop,
-            price * (1 - MIN_STOP_DISTANCE_PERCENT / 100)
-        )
+        stop = swing_price * 0.998 if swing_price < price else price * 0.985
+        stop = min(stop, price * (1 - MIN_STOP_DISTANCE_PERCENT / 100))
 
     else:
         if supports:
@@ -1149,45 +1057,19 @@ def calculate_targets_and_stop(candles, price, direction, swing_price):
 
         for t in supports[1:]:
             d = abs(percent_change(price, t))
-
             if d >= MIN_TARGET_DISTANCE_PERCENT:
-                targets.append({
-                    "price": t,
-                    "percent": d
-                })
+                targets.append({"price": t, "percent": d})
 
-        stop = (
-            swing_price * 1.002
-            if swing_price > price
-            else price * 1.015
-        )
-
-        stop = max(
-            stop,
-            price * (1 + MIN_STOP_DISTANCE_PERCENT / 100)
-        )
+        stop = swing_price * 1.002 if swing_price > price else price * 1.015
+        stop = max(stop, price * (1 + MIN_STOP_DISTANCE_PERCENT / 100))
 
     steps = [1.0, 2.5, 4.0]
-
     while len(targets) < 3:
         s = steps[len(targets)]
+        np = price * (1 + s / 100) if direction == "BUY" else price * (1 - s / 100)
+        targets.append({"price": np, "percent": s})
 
-        np = (
-            price * (1 + s / 100)
-            if direction == "BUY"
-            else price * (1 - s / 100)
-        )
-
-        targets.append({
-            "price": np,
-            "percent": s
-        })
-
-    targets.sort(
-        key=lambda x: x["price"],
-        reverse=(direction == "SELL")
-    )
-
+    targets.sort(key=lambda x: x["price"], reverse=(direction == "SELL"))
     targets = targets[:3]
 
     for i, t in enumerate(targets):
@@ -1196,302 +1078,4 @@ def calculate_targets_and_stop(candles, price, direction, swing_price):
     return {
         "targets": targets,
         "stop": stop,
-        "supports": supports,
-        "resistances": resistances
-    }
-
-
-# ==========================================
-# ط³ط§ط®طھ ظ¾غŒط§ظ… غŒع©ظ¾ط§ط±ع†ظ‡ ط¨ط±ط§غŒ ظ‡ط± ط§ط±ط²
-# ==========================================
-
-def make_combined_message(
-    market,
-    candles,
-    pressure,
-    ratio,
-    signals,
-    ichimoku_info=None,
-    news_items=None
-):
-    price = candles[-1]["close"]
-
-    lines = [
-        f"ًں”” {market['name']}/USDT",
-        f"ًں’µ ظ‚غŒظ…طھ: {price:.6g}",
-        f"ًں“ٹ طھط؛غŒغŒط± ط±ظˆط²ط§ظ†ظ‡: {market['day_change']:+.2f}ظھ",
-        f"ًں“¦ ط­ط¬ظ…: {ratio:.2f}x ظ…غŒط§ظ†ع¯غŒظ†"
-    ]
-
-    if is_valid_pressure(pressure):
-        lines.extend([
-            "",
-            f"ًںں¢ ط®ط±غŒط¯: {pressure['buy_pressure']:.1f}ظھ"
-            f" | ًں”´ ظپط±ظˆط´: {pressure['sell_pressure']:.1f}ظھ",
-            f"ًں’° ط¬ط±غŒط§ظ† ط®ط§ظ„طµ: {pressure['net']:+,.0f} USDT"
-        ])
-
-    lines.extend(["", "ًں“Œ ظ‡ط´ط¯ط§ط±ظ‡ط§:"])
-
-    for item in signals:
-        lines.append("â€¢ " + item)
-
-    if not signals:
-        lines.append("â€¢ ظ…ظˆط±ط¯غŒ ط«ط¨طھ ظ†ط´ط¯")
-
-    # ط§ط·ظ„ط§ط¹ط§طھ ط§غŒع†غŒظ…ظˆع©ظˆ
-    if ichimoku_info:
-        lines.extend([
-            "",
-            "âکپï¸ڈ ط§غŒع†غŒظ…ظˆع©ظˆ:",
-            f"â€¢ ظˆط¶ط¹غŒطھ: {ichimoku_info['direction']}",
-            f"â€¢ طھظ†ع©ط§ظ†: {ichimoku_info['tenkan']:.6g}",
-            f"â€¢ ع©غŒط¬ظˆظ†: {ichimoku_info['kijun']:.6g}"
-        ])
-
-    # ط®ط¨ط± ظپظ‚ط· ط¨ظ‡ ظ¾غŒط§ظ… ظ‡ط´ط¯ط§ط± طھع©ظ†غŒع©ط§ظ„ ظ‡ظ…ط§ظ† ط§ط±ط² ط§ط¶ط§ظپظ‡ ظ…غŒâ€Œط´ظˆط¯.
-    if news_items:
-        lines.extend(["", "ًں“° ط®ظ„ط§طµظ‡ ط§ط®ط¨ط§ط± ظ…ط±طھط¨ط·:"])
-        for item in news_items:
-            lines.append("â€¢ " + item["title"])
-            if item.get("summary"):
-                lines.append("  " + item["summary"])
-            if item.get("link"):
-                lines.append("  " + item["link"])
-
-    return "\n".join(lines)
-
-
-# ==========================================
-# ط§ط³ع©ظ† ظ‡ط± ط¨ط§ط²ط§ط± - ط§ط±ط³ط§ظ„ ظپظ‚ط· غŒع© ظ¾غŒط§ظ…
-# ==========================================
-
-def scan_market(market, state, news_items=None):
-    symbol = market["symbol"]
-    candles = get_candles(symbol)
-
-    if len(candles) < 27:
-        return
-
-    price = candles[-1]["close"]
-
-    if price <= 0:
-        return
-
-    ratio = volume_analysis(candles)
-    now = time.time()
-
-    messages = []
-    state_updates = []
-    ichimoku_key = symbol + "_ICHIMOKU_TOUCH"
-    ichimoku_info = None
-
-    # ط§غŒع†غŒظ…ظˆع©ظˆ ظ…ط³طھظ‚ظ„ ط§ط² ظپط´ط§ط± ط®ط±غŒط¯ ظˆ ظپط±ظˆط´
-    ichimoku = detect_ichimoku_touch(candles)
-
-    if ichimoku:
-        if not state.get(ichimoku_key, False):
-            ichimoku_info = ichimoku
-
-            event_names = {
-                "cross": "طھظ‚ط§ط·ط¹ ط®ط·ظˆط·",
-                "touch": "طھظ…ط§ط³ ط®ط·ظˆط·",
-                "overlap": "ظ‡ظ…â€Œظ¾ظˆط´ط§ظ†غŒ ط®ط·ظˆط·"
-            }
-
-            messages.append(
-                "âکپï¸ڈ ط§غŒع†غŒظ…ظˆع©ظˆ: "
-                + event_names.get(ichimoku["event"], "طھط؛غŒغŒط± ط®ط·ظˆط·")
-                + " - "
-                + ichimoku["direction"]
-            )
-
-            state_updates.append((ichimoku_key, True))
-    else:
-        state[ichimoku_key] = False
-
-    # ط³ط§غŒط± طھط­ظ„غŒظ„â€Œظ‡ط§ ط¨ظ‡ ظپط´ط§ط± ظ…ط¹طھط¨ط± ظ†غŒط§ط² ط¯ط§ط±ظ†ط¯
-    pressure = trade_pressure(symbol)
-
-    if is_valid_pressure(pressure):
-
-        # Swing
-        swing = get_swing_signal(candles)
-
-        if swing:
-            direction = swing["direction"]
-            key = symbol + "_SWING_" + direction
-
-            if (
-                now - state.get(key, 0) >= MIN_SIGNAL_GAP
-                and not has_recent_opposite_signal(
-                    symbol,
-                    direction,
-                    state
-                )
-            ):
-                messages.append(
-                    f"ط³ظ‚ظپ/ع©ظپ: {swing['swing_type']} "
-                    f"| ط¬ظ‡طھ: {direction} "
-                    f"| ظپط§طµظ„ظ‡: {swing['distance_pct']:.2f}ظھ"
-                )
-
-                state_updates.append((key, now))
-
-        # Pump
-        pump = detect_pump(candles, ratio, pressure)
-
-        if pump:
-            key = symbol + "_PUMP"
-
-            if now - state.get(key, 0) >= MIN_PUMP_DUMP_GAP:
-                messages.append(
-                    f"ًںڑ€ ظ¾ط§ظ…ظ¾: ط±ط´ط¯ {pump['gain_pct']:.2f}ظھ "
-                    f"| ط´ط¯طھ: {pump['severity']}"
-                )
-                state_updates.append((key, now))
-
-        # Dump
-        dump = detect_dump(candles, ratio, pressure)
-
-        if dump:
-            key = symbol + "_DUMP"
-
-            if now - state.get(key, 0) >= MIN_PUMP_DUMP_GAP:
-                messages.append(
-                    f"ًں“‰ ط¯ط§ظ…ظ¾: ط§ظپطھ {dump['drop_pct']:.2f}ظھ "
-                    f"| ط´ط¯طھ: {dump['severity']}"
-                )
-                state_updates.append((key, now))
-
-        # Pre-Pump
-        pre_pump = detect_pre_pump(candles, pressure, ratio)
-
-        if pre_pump:
-            key = symbol + "_PRE_PUMP"
-
-            if now - state.get(key, 0) >= MIN_PRE_GAP:
-                messages.append(
-                    f"âڑ، ط§ط­طھظ…ط§ظ„ ظ‚ط¨ظ„ ط§ط² ظ¾ط§ظ…ظ¾ "
-                    f"| ط§ط·ظ…غŒظ†ط§ظ†: {pre_pump['confidence']}ظھ"
-                )
-                state_updates.append((key, now))
-
-        # Pre-Dump
-        pre_dump = detect_pre_dump(candles, pressure, ratio)
-
-        if pre_dump:
-            key = symbol + "_PRE_DUMP"
-
-            if now - state.get(key, 0) >= MIN_PRE_GAP:
-                messages.append(
-                    f"âڑ، ط§ط­طھظ…ط§ظ„ ظ‚ط¨ظ„ ط§ط² ط¯ط§ظ…ظ¾ "
-                    f"| ط§ط·ظ…غŒظ†ط§ظ†: {pre_dump['confidence']}ظھ"
-                )
-                state_updates.append((key, now))
-
-        # ط­ط¬ظ… ظ…ط´ع©ظˆع©
-        sus_vol = detect_suspicious_volume(candles, pressure, ratio)
-
-        if sus_vol:
-            key = symbol + "_SUSVOL"
-
-            if now - state.get(key, 0) >= MIN_SUSPICIOUS_GAP:
-                messages.append(
-                    f"ًں“ٹ ط­ط¬ظ… ظ…ط´ع©ظˆع©: {sus_vol['side']} "
-                    f"| ط³ط·ط­: {sus_vol['level']} "
-                    f"| ظ†ط³ط¨طھ ط­ط¬ظ…: {ratio:.2f}x"
-                )
-                state_updates.append((key, now))
-
-    # ط®ط¨ط± ط¨ظ‡â€Œطھظ†ظ‡ط§غŒغŒ ظ‡ط´ط¯ط§ط± ظ†ظ…غŒâ€Œط³ط§ط²ط¯ط› ظپظ‚ط· ع©ظ†ط§ط± ظ‡ط´ط¯ط§ط± طھع©ظ†غŒع©ط§ظ„ ط§ط±ط³ط§ظ„ ظ…غŒâ€Œط´ظˆط¯.
-    if not messages:
-        return
-
-    relevant_news, news_state_updates = get_relevant_news(
-        market,
-        news_items or [],
-        state
-    )
-
-    # ط³ط§ط®طھ غŒع© ظ¾غŒط§ظ… ط¨ط±ط§غŒ طھظ…ط§ظ… ظ‡ط´ط¯ط§ط±ظ‡ط§غŒ ظ‡ظ…غŒظ† ط§ط±ط²
-    message = make_combined_message(
-        market,
-        candles,
-        pressure,
-        ratio,
-        messages,
-        ichimoku_info=ichimoku_info,
-        news_items=relevant_news
-    )
-
-    if send_telegram(message):
-        for key, value in state_updates + news_state_updates:
-            state[key] = value
-
-
-# ==========================================
-# ط§ط¬ط±ط§غŒ ط§ط³ع©ظ†ط±
-# ==========================================
-
-def main():
-    if not BOT_TOKEN or not CHAT_ID:
-        logging.error("Telegram credentials missing.")
-        return
-
-    state = load_state()
-    logging.info("Scanner started.")
-
-    try:
-        markets = get_markets()
-
-        if not markets:
-            logging.warning("No markets received.")
-            return
-
-        # ط¯ط±غŒط§ظپطھ ط®ط¨ط± ظپظ‚ط· غŒع©â€Œط¨ط§ط± ط¯ط± ظ‡ط± ط§ط¬ط±ط§غŒ ط§ط³ع©ظ†ط±ط› ط®ط·ط§غŒ RSS ط§ط³ع©ظ† ط¨ط§ط²ط§ط± ط±ط§ ظ…طھظˆظ‚ظپ ظ†ظ…غŒâ€Œع©ظ†ط¯.
-        try:
-            news_items = fetch_crypto_news()
-            logging.info("Fresh crypto news loaded: %s", len(news_items))
-        except Exception:
-            logging.exception("News fetch failed; continuing without news.")
-            news_items = []
-
-        total = len(markets)
-        completed = 0
-
-        for market in markets:
-            try:
-                scan_market(market, state, news_items)
-                completed += 1
-
-                logging.info(
-                    "Scanned %s/%s: %s",
-                    completed,
-                    total,
-                    market["symbol"]
-                )
-
-            except Exception:
-                logging.exception(
-                    "Scan error for %s",
-                    market["symbol"]
-                )
-
-            finally:
-                save_state(state)
-                time.sleep(SCAN_DELAY)
-
-        logging.info(
-            "Scan completed. Markets: %s/%s",
-            completed,
-            total
-        )
-
-    except Exception:
-        logging.exception("Main loop error")
-        save_state(state)
-
-
-if __name__ == "__main__":
-    main()
+        "supports": supports
