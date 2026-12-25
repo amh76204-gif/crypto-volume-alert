@@ -22,20 +22,52 @@ TOP_MARKETS = 20
 CANDLE_COUNT = 100
 SCAN_DELAY = 1.2
 
+# سقف/کف Swing
+SWING_LEFT = 5
+SWING_RIGHT = 5
+SWING_LOOKBACK = 80
+SWING_MIN_DISTANCE_PCT = 0.5
+
+# حمایت/مقاومت
 PIVOT_LOOKBACK = 60
 PIVOT_LEFT = 2
 PIVOT_RIGHT = 2
-
 LEVEL_MERGE_PERCENT = 0.15
 
-MIN_TARGET_DISTANCE_PERCENT = 0.60
-PRE_VOLUME_MIN = 1.3
-PRE_PRESSURE_MIN = 60
+# اهداف و فیلترها
+MIN_TARGET_DISTANCE_PERCENT = 0.6
+MIN_STOP_DISTANCE_PERCENT = 0.5
 MIN_SIGNAL_GAP = 1800
 MIN_CANDLE_CHANGE = 0.10
-
 OPPOSITE_SIGNAL_WINDOW = 7200
-MIN_STOP_DISTANCE_PERCENT = 0.5
+
+# پامپ/دامپ
+PUMP_CANDLE_WINDOW = 5
+PUMP_MIN_GAIN_PCT = 5.0
+PUMP_MIN_VOLUME_RATIO = 3.0
+PUMP_MIN_CANDLE_BODY = 1.5
+
+DUMP_CANDLE_WINDOW = 3
+DUMP_MIN_DROP_PCT = 5.0
+DUMP_MIN_VOLUME_RATIO = 2.5
+DUMP_FLASH_CRASH_PCT = 10.0
+MIN_PUMP_DUMP_GAP = 900
+
+# پیش‌بینی پامپ/دامپ
+PRE_VOL_MIN = 1.4
+PRE_VOL_MAX = 2.8
+PRE_PRES_MIN = 65
+PRE_PRES_MAX = 85
+PRE_SQUEEZE_CANDLES = 5
+PRE_SQUEEZE_MAX_RANGE = 2.0
+PRE_MOVE_MIN = 0.3
+PRE_MOVE_MAX = 2.0
+MIN_PRE_GAP = 900
+
+# حجم مشکوک
+SUSPICIOUS_VOL_RATIO = 2.0
+CRITICAL_VOL_RATIO = 4.0
+MIN_SUSPICIOUS_GAP = 1800
 
 logging.basicConfig(
     level=logging.INFO,
@@ -43,9 +75,7 @@ logging.basicConfig(
 )
 
 session = requests.Session()
-session.headers.update({
-    "User-Agent": "Nobitex-Spot-Scanner/2.0"
-})
+session.headers.update({"User-Agent": "Nobitex-Scanner/4.0"})
 
 
 # ==========================================
@@ -54,11 +84,11 @@ session.headers.update({
 
 def api_get(url, params=None, timeout=15):
     try:
-        response = session.get(url, params=params, timeout=timeout)
-        response.raise_for_status()
-        return response.json()
-    except Exception as error:
-        logging.warning("API error: %s", error)
+        r = session.get(url, params=params, timeout=timeout)
+        r.raise_for_status()
+        return r.json()
+    except Exception as e:
+        logging.warning("API error: %s", e)
         return None
 
 
@@ -66,9 +96,11 @@ def send_telegram(message):
     if not BOT_TOKEN or not CHAT_ID:
         logging.error("Telegram credentials missing.")
         return False
+
     url = TELEGRAM_API + BOT_TOKEN + "/sendMessage"
+
     try:
-        response = session.post(
+        r = session.post(
             url,
             data={
                 "chat_id": CHAT_ID,
@@ -77,35 +109,34 @@ def send_telegram(message):
             },
             timeout=20
         )
-        result = response.json()
-        if not result.get("ok"):
-            logging.error("Telegram error: %s", result)
+
+        res = r.json()
+
+        if not res.get("ok"):
+            logging.error("Telegram error: %s", res)
             return False
+
         return True
-    except Exception as error:
-        logging.error("Telegram send error: %s", error)
+
+    except Exception as e:
+        logging.error("Telegram send error: %s", e)
         return False
 
 
 def load_state():
     try:
-        with open(STATE_FILE, "r", encoding="utf-8") as file:
-            return json.load(file)
+        with open(STATE_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
     except Exception:
         return {}
 
 
 def save_state(state):
     try:
-        with open(STATE_FILE, "w", encoding="utf-8") as file:
-            json.dump(state, file, ensure_ascii=False, indent=2)
-    except Exception as error:
-        logging.error("State save error: %s", error)
-
-
-def fmt_money(value):
-    sign = "+" if value > 0 else ""
-    return f"{sign}{value:,.2f} USDT"
+        with open(STATE_FILE, "w", encoding="utf-8") as f:
+            json.dump(state, f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        logging.error("State save error: %s", e)
 
 
 def percent_change(old, new):
@@ -114,44 +145,54 @@ def percent_change(old, new):
     return ((new - old) / old) * 100
 
 
-def has_recent_opposite_signal(symbol, direction, state, window=OPPOSITE_SIGNAL_WINDOW):
+def has_recent_opposite_signal(
+    symbol,
+    direction,
+    state,
+    window=OPPOSITE_SIGNAL_WINDOW
+):
     opposite = "SELL" if direction == "BUY" else "BUY"
     now = time.time()
+
     for key, ts in state.items():
         if not isinstance(ts, (int, float)):
             continue
+
         if key.startswith(symbol + "_") and key.endswith("_" + opposite):
             if now - ts < window:
                 return True
+
     return False
 
 
-def volume_bar(ratio):
-    filled = int(round(ratio * 2))
-    filled = max(1, min(10, filled))
-    return "█" * filled + "░" * (10 - filled)
-
-
 # ==========================================
-# دریافت بازارهای USDT
+# دریافت داده‌ها
 # ==========================================
 
 def get_markets():
-    data = api_get(NOBITEX + "/market/stats", params={"dstCurrency": "usdt"})
+    data = api_get(
+        NOBITEX + "/market/stats",
+        params={"dstCurrency": "usdt"}
+    )
+
     if not data or data.get("status") != "ok":
-        logging.error("Cannot get market stats.")
         return []
+
     stats = data.get("stats", {})
     markets = []
+
     for symbol, info in stats.items():
         if not symbol.endswith("-usdt"):
             continue
+
         try:
             price = float(info.get("latest", 0))
             volume = float(info.get("volumeDst", 0))
             change = float(info.get("dayChange", 0))
+
             if price <= 0 or volume <= 0:
                 continue
+
             markets.append({
                 "symbol": symbol,
                 "name": symbol.replace("-usdt", "").upper(),
@@ -159,33 +200,35 @@ def get_markets():
                 "volume": volume,
                 "day_change": change
             })
+
         except (ValueError, TypeError):
             continue
-    markets.sort(key=lambda item: item["volume"], reverse=True)
+
+    markets.sort(key=lambda x: x["volume"], reverse=True)
     return markets[:TOP_MARKETS]
 
-
-# ==========================================
-# دریافت کندل‌ها
-# ==========================================
 
 def get_candles(symbol):
     now = int(time.time())
     start = now - (CANDLE_COUNT * 5 * 60)
-    udf_symbol = symbol.replace("-", "").upper()
+    udf = symbol.replace("-", "").upper()
+
     data = api_get(
         NOBITEX + "/market/udf/history",
         params={
-            "symbol": udf_symbol,
+            "symbol": udf,
             "resolution": "5",
             "from": start,
             "to": now
         }
     )
+
     if not data or data.get("s") != "ok":
         return []
+
     try:
         candles = []
+
         for i in range(len(data["t"])):
             candles.append({
                 "time": int(data["t"][i]),
@@ -195,182 +238,568 @@ def get_candles(symbol):
                 "close": float(data["c"][i]),
                 "volume": float(data["v"][i])
             })
+
         if len(candles) > 1:
             candles = candles[:-1]
+
         return candles
+
     except (KeyError, ValueError, TypeError, IndexError):
-        logging.warning("Invalid candle data for %s", symbol)
         return []
 
 
-# ==========================================
-# RSI
-# ==========================================
-
-def calculate_rsi(candles, period=14):
-    if len(candles) < period + 1:
-        return 50.0
-    closes = [c["close"] for c in candles]
-    gains = []
-    losses = []
-    for i in range(1, len(closes)):
-        difference = closes[i] - closes[i - 1]
-        gains.append(max(difference, 0))
-        losses.append(max(-difference, 0))
-    avg_gain = sum(gains[-period:]) / period
-    avg_loss = sum(losses[-period:]) / period
-    if avg_loss == 0:
-        return 100.0
-    rs = avg_gain / avg_loss
-    return 100 - (100 / (1 + rs))
-
-
-# ==========================================
-# تحلیل حجم
-# ==========================================
-
-def volume_analysis(candles):
-    if len(candles) < 16:
-        return 0.0
-    recent_volume = candles[-1]["volume"]
-    previous_volumes = [c["volume"] for c in candles[-16:-1]]
-    average = sum(previous_volumes) / len(previous_volumes)
-    if average <= 0:
-        return 0.0
-    return recent_volume / average
-
-
-# ==========================================
-# فشار خرید و فروش
-# ==========================================
-
 def trade_pressure(symbol):
-    symbol = symbol.replace("-", "").upper()
-    data = api_get(NOBITEX + "/v2/trades/" + symbol, timeout=12)
+    udf = symbol.replace("-", "").upper()
+    data = api_get(NOBITEX + "/v2/trades/" + udf, timeout=12)
+
     if not data:
         return None
+
     if isinstance(data, dict):
         trades = data.get("trades", [])
     elif isinstance(data, list):
         trades = data
     else:
         return None
+
     if not isinstance(trades, list) or not trades:
         return None
-    buy_value = 0.0
-    sell_value = 0.0
-    for trade in trades:
+
+    buy_val = 0.0
+    sell_val = 0.0
+
+    for t in trades:
         try:
-            price = float(trade.get("price", 0))
-            volume = float(trade.get("volume", 0))
-            side = str(trade.get("type", trade.get("side", ""))).lower()
-            value = price * volume
+            p = float(t.get("price", 0))
+            v = float(t.get("volume", 0))
+            side = str(t.get("type", t.get("side", ""))).lower()
+            val = p * v
+
             if side in ("buy", "bid"):
-                buy_value += value
+                buy_val += val
             elif side in ("sell", "ask"):
-                sell_value += value
+                sell_val += val
+
         except (ValueError, TypeError):
             continue
-    total = buy_value + sell_value
+
+    total = buy_val + sell_val
+
     if total <= 0:
         return None
+
     return {
-        "buy": buy_value,
-        "sell": sell_value,
+        "buy": buy_val,
+        "sell": sell_val,
         "total": total,
-        "net": buy_value - sell_value,
-        "buy_pressure": buy_value / total * 100,
-        "sell_pressure": sell_value / total * 100
+        "net": buy_val - sell_val,
+        "buy_pressure": buy_val / total * 100,
+        "sell_pressure": sell_val / total * 100
     }
 
 
-def is_valid_pressure(pressure):
-    if not isinstance(pressure, dict):
+def is_valid_pressure(p):
+    if not isinstance(p, dict):
         return False
-    required = ("buy", "sell", "total", "net", "buy_pressure", "sell_pressure")
+
+    required = (
+        "buy",
+        "sell",
+        "total",
+        "net",
+        "buy_pressure",
+        "sell_pressure"
+    )
+
     try:
-        values = {key: float(pressure[key]) for key in required}
+        vals = {k: float(p[k]) for k in required}
     except (KeyError, TypeError, ValueError):
         return False
-    if not all(math.isfinite(value) for value in values.values()):
+
+    if not all(math.isfinite(v) for v in vals.values()):
         return False
-    if values["total"] <= 0:
+
+    if vals["total"] <= 0 or vals["buy"] < 0 or vals["sell"] < 0:
         return False
-    if values["buy"] < 0 or values["sell"] < 0:
+
+    if not 0 <= vals["buy_pressure"] <= 100:
         return False
-    if not 0 <= values["buy_pressure"] <= 100:
+
+    if not 0 <= vals["sell_pressure"] <= 100:
         return False
-    if not 0 <= values["sell_pressure"] <= 100:
+
+    if abs(vals["buy_pressure"] + vals["sell_pressure"] - 100) > 0.1:
         return False
-    if abs(values["buy_pressure"] + values["sell_pressure"] - 100) > 0.1:
-        return False
+
     return True
 
 
+def volume_analysis(candles):
+    if len(candles) < 16:
+        return 0.0
+
+    recent = candles[-1]["volume"]
+    prev = [c["volume"] for c in candles[-16:-1]]
+    avg = sum(prev) / len(prev)
+
+    if avg <= 0:
+        return 0.0
+
+    return recent / avg
+
+
 # ==========================================
-# شناسایی حمایت و مقاومت
+# نمودار قدرت خرید/فروش
+# ==========================================
+
+def pressure_left_right_chart(pressure):
+    if not is_valid_pressure(pressure):
+        return ""
+
+    sell_p = pressure["sell_pressure"]
+    buy_p = pressure["buy_pressure"]
+
+    left_len = max(1, min(10, int(round(sell_p / 10))))
+    right_len = max(1, min(10, int(round(buy_p / 10))))
+
+    left_bar = "🔴" * left_len
+    right_bar = "🟢" * right_len
+
+    if buy_p >= 70:
+        status = "🟢 فشار خرید قوی"
+    elif sell_p >= 70:
+        status = "🔴 فشار فروش قوی"
+    elif buy_p > sell_p:
+        status = "🟢 خریداران غالب"
+    else:
+        status = "🔴 فروشندگان غالب"
+
+    return (
+        f"⚖️ قدرت خرید و فروش:\n"
+        f"🔴 فروشنده: {sell_p:.1f}٪\n"
+        f"🟢 خریدار: {buy_p:.1f}٪\n"
+        f"{left_bar}┃{right_bar}\n"
+        f"{status}"
+    )
+
+
+# ==========================================
+# سقف/کف (Swing)
+# ==========================================
+
+def detect_swing_points(candles):
+    swings = []
+
+    if len(candles) < SWING_LEFT + SWING_RIGHT + 2:
+        return swings
+
+    start = max(SWING_LEFT, len(candles) - SWING_LOOKBACK)
+    end = len(candles) - SWING_RIGHT
+
+    for i in range(start, end):
+        c = candles[i]
+
+        window = (
+            candles[i - SWING_LEFT:i]
+            + candles[i + 1:i + SWING_RIGHT + 1]
+        )
+
+        if all(c["high"] >= x["high"] for x in window):
+            swings.append({
+                "index": i,
+                "type": "HIGH",
+                "price": c["high"]
+            })
+
+        if all(c["low"] <= x["low"] for x in window):
+            swings.append({
+                "index": i,
+                "type": "LOW",
+                "price": c["low"]
+            })
+
+    return swings
+
+
+def get_swing_signal(candles):
+    swings = detect_swing_points(candles)
+
+    if not swings:
+        return None
+
+    current = candles[-1]
+    prev = candles[-2]
+    price = current["close"]
+
+    confirmed = [
+        s for s in swings
+        if len(candles) - 1 - s["index"] >= SWING_RIGHT
+    ]
+
+    if not confirmed:
+        return None
+
+    last_high = None
+    last_low = None
+
+    for s in reversed(confirmed):
+        if s["type"] == "HIGH" and last_high is None:
+            last_high = s
+
+        if s["type"] == "LOW" and last_low is None:
+            last_low = s
+
+    if last_high:
+        d = percent_change(price, last_high["price"])
+
+        if (
+            d <= -SWING_MIN_DISTANCE_PCT
+            and current["close"] < current["open"]
+            and current["close"] < prev["close"]
+            and percent_change(
+                current["open"],
+                current["close"]
+            ) <= -MIN_CANDLE_CHANGE
+        ):
+            return {
+                "direction": "SELL",
+                "swing_price": last_high["price"],
+                "swing_type": "سقف محلی (Swing High)",
+                "distance_pct": abs(d)
+            }
+
+    if last_low:
+        d = percent_change(last_low["price"], price)
+
+        if (
+            d >= SWING_MIN_DISTANCE_PCT
+            and current["close"] > current["open"]
+            and current["close"] > prev["close"]
+            and percent_change(
+                current["open"],
+                current["close"]
+            ) >= MIN_CANDLE_CHANGE
+        ):
+            return {
+                "direction": "BUY",
+                "swing_price": last_low["price"],
+                "swing_type": "کف محلی (Swing Low)",
+                "distance_pct": d
+            }
+
+    return None
+
+
+# ==========================================
+# پامپ/دامپ + پیش‌بینی
+# ==========================================
+
+def detect_pump(candles, ratio, pressure):
+    if not is_valid_pressure(pressure) or len(candles) < PUMP_CANDLE_WINDOW + 2:
+        return None
+
+    recent = candles[-PUMP_CANDLE_WINDOW:]
+    start = recent[0]["open"]
+    end = recent[-1]["close"]
+
+    if start <= 0:
+        return None
+
+    gain = percent_change(start, end)
+
+    max_body = max(
+        abs(percent_change(c["open"], c["close"]))
+        for c in recent
+    )
+
+    current = candles[-1]
+
+    if (
+        gain >= PUMP_MIN_GAIN_PCT
+        and ratio >= PUMP_MIN_VOLUME_RATIO
+        and max_body >= PUMP_MIN_CANDLE_BODY
+        and current["close"] > current["open"]
+        and pressure["buy_pressure"] >= 60
+    ):
+        sev = (
+            "شدید 🔥🔥🔥"
+            if gain >= 15 or ratio >= 6
+            else (
+                "متوسط 🔥🔥"
+                if gain >= 10 or ratio >= 4
+                else "خفیف 🔥"
+            )
+        )
+
+        return {
+            "gain_pct": gain,
+            "severity": sev
+        }
+
+    return None
+
+
+def detect_dump(candles, ratio, pressure):
+    if not is_valid_pressure(pressure) or len(candles) < DUMP_CANDLE_WINDOW + 2:
+        return None
+
+    recent = candles[-DUMP_CANDLE_WINDOW:]
+    start = recent[0]["open"]
+    end = recent[-1]["close"]
+
+    if start <= 0:
+        return None
+
+    drop = percent_change(start, end)
+    current = candles[-1]
+    single = percent_change(current["open"], current["close"])
+
+    flash = (
+        single <= -DUMP_FLASH_CRASH_PCT
+        and current["close"] < current["open"]
+    )
+
+    normal = (
+        drop <= -DUMP_MIN_DROP_PCT
+        and ratio >= DUMP_MIN_VOLUME_RATIO
+        and current["close"] < current["open"]
+        and pressure["sell_pressure"] >= 60
+    )
+
+    if flash or normal:
+        sev = (
+            "ریزش ناگهانی ⚡⚡⚡"
+            if flash
+            else (
+                "شدید 🔥🔥🔥"
+                if drop <= -15 or ratio >= 6
+                else (
+                    "متوسط 🔥🔥"
+                    if drop <= -10 or ratio >= 4
+                    else "خفیف 🔥"
+                )
+            )
+        )
+
+        return {
+            "drop_pct": abs(drop),
+            "single_pct": single,
+            "flash": flash,
+            "severity": sev
+        }
+
+    return None
+
+
+def detect_pre_pump(candles, pressure, ratio):
+    if len(candles) < 10 or not is_valid_pressure(pressure):
+        return None
+
+    if not (PRE_VOL_MIN <= ratio <= PRE_VOL_MAX):
+        return None
+
+    bp = pressure["buy_pressure"]
+
+    if not (PRE_PRES_MIN <= bp <= PRE_PRES_MAX):
+        return None
+
+    recent = candles[-PRE_SQUEEZE_CANDLES:]
+    hmax = max(c["high"] for c in recent)
+    lmin = min(c["low"] for c in recent)
+
+    if lmin <= 0:
+        return None
+
+    squeeze = ((hmax - lmin) / lmin) * 100
+
+    if squeeze > PRE_SQUEEZE_MAX_RANGE:
+        return None
+
+    current = candles[-1]
+    move = percent_change(candles[-2]["close"], current["close"])
+
+    if (
+        not (PRE_MOVE_MIN <= move <= PRE_MOVE_MAX)
+        or current["close"] <= current["open"]
+        or pressure["net"] <= 0
+    ):
+        return None
+
+    conf = 30 if ratio >= 2.0 else (20 if ratio >= 1.7 else 10)
+    conf += 30 if bp >= 80 else (20 if bp >= 75 else 10)
+    conf += 20 if squeeze <= 1.0 else 10
+
+    return {
+        "confidence": min(100, conf),
+        "volume_ratio": ratio,
+        "squeeze": squeeze
+    }
+
+
+def detect_pre_dump(candles, pressure, ratio):
+    if len(candles) < 10 or not is_valid_pressure(pressure):
+        return None
+
+    if not (PRE_VOL_MIN <= ratio <= PRE_VOL_MAX):
+        return None
+
+    sp = pressure["sell_pressure"]
+
+    if not (PRE_PRES_MIN <= sp <= PRE_PRES_MAX):
+        return None
+
+    recent = candles[-PRE_SQUEEZE_CANDLES:]
+    hmax = max(c["high"] for c in recent)
+    lmin = min(c["low"] for c in recent)
+
+    if lmin <= 0:
+        return None
+
+    squeeze = ((hmax - lmin) / lmin) * 100
+
+    if squeeze > PRE_SQUEEZE_MAX_RANGE:
+        return None
+
+    current = candles[-1]
+    move = percent_change(candles[-2]["close"], current["close"])
+
+    if (
+        not (-PRE_MOVE_MAX <= move <= -PRE_MOVE_MIN)
+        or current["close"] >= current["open"]
+        or pressure["net"] >= 0
+    ):
+        return None
+
+    conf = 30 if ratio >= 2.0 else (20 if ratio >= 1.7 else 10)
+    conf += 30 if sp >= 80 else (20 if sp >= 75 else 10)
+    conf += 20 if squeeze <= 1.0 else 10
+
+    return {
+        "confidence": min(100, conf),
+        "volume_ratio": ratio,
+        "squeeze": squeeze
+    }
+
+
+def detect_suspicious_volume(candles, pressure, ratio):
+    if not is_valid_pressure(pressure) or ratio < SUSPICIOUS_VOL_RATIO:
+        return None
+
+    current = candles[-1]
+    is_bullish = current["close"] >= current["open"]
+
+    bp = pressure["buy_pressure"]
+    sp = pressure["sell_pressure"]
+    net = pressure["net"]
+
+    level = (
+        "⚠️ بحرانی"
+        if ratio >= CRITICAL_VOL_RATIO
+        else "⚠️ مشکوک"
+    )
+
+    if net > 0 and bp >= 60:
+        side = "🟢 حجم مشکوک خرید (ورود پول)"
+    elif net < 0 and sp >= 60:
+        side = "🔴 حجم مشکوک فروش (خروج پول)"
+    elif is_bullish and bp >= 50:
+        side = "🟢 حجم مشکوک در جهت خرید"
+    elif not is_bullish and sp >= 50:
+        side = "🔴 حجم مشکوک در جهت فروش"
+    else:
+        side = "🟡 حجم مشکوک دوطرفه"
+
+    return {
+        "level": level,
+        "side": side,
+        "net_flow": net
+    }
+
+
+# ==========================================
+# حمایت/مقاومت و اهداف
 # ==========================================
 
 def find_pivot_levels(candles):
     supports = []
     resistances = []
+
     if len(candles) < 10:
         return supports, resistances
+
     start = max(PIVOT_LEFT, len(candles) - PIVOT_LOOKBACK)
     end = len(candles) - PIVOT_RIGHT
-    for index in range(start, end):
-        current = candles[index]
-        left = candles[index - PIVOT_LEFT:index]
-        right = candles[index + 1:index + PIVOT_RIGHT + 1]
-        low = current["low"]
-        high = current["high"]
-        if all(low <= item["low"] for item in left + right):
-            supports.append(low)
-        if all(high >= item["high"] for item in left + right):
-            resistances.append(high)
+
+    for i in range(start, end):
+        c = candles[i]
+        left = candles[i - PIVOT_LEFT:i]
+        right = candles[i + 1:i + PIVOT_RIGHT + 1]
+
+        if all(c["low"] <= x["low"] for x in left + right):
+            supports.append(c["low"])
+
+        if all(c["high"] >= x["high"] for x in left + right):
+            resistances.append(c["high"])
+
     return supports, resistances
 
 
 def merge_nearby_levels(levels):
     if not levels:
         return []
+
     levels = sorted(levels)
-    result = []
-    for price in levels:
-        if not result:
-            result.append({"price": price, "count": 1})
+    res = []
+
+    for p in levels:
+        if not res:
+            res.append({
+                "price": p,
+                "count": 1
+            })
             continue
-        previous = result[-1]["price"]
-        distance = abs(percent_change(previous, price))
-        if distance <= LEVEL_MERGE_PERCENT:
-            count = result[-1]["count"] + 1
-            result[-1]["price"] = (result[-1]["price"] * (count - 1) + price) / count
-            result[-1]["count"] = count
+
+        prev = res[-1]["price"]
+
+        if abs(percent_change(prev, p)) <= LEVEL_MERGE_PERCENT:
+            cnt = res[-1]["count"] + 1
+            res[-1]["price"] = (
+                res[-1]["price"] * (cnt - 1) + p
+            ) / cnt
+            res[-1]["count"] = cnt
         else:
-            result.append({"price": price, "count": 1})
-    return result
+            res.append({
+                "price": p,
+                "count": 1
+            })
+
+    return res
 
 
-def get_market_levels(candles, price):
+def get_levels(candles, price):
     supports, resistances = find_pivot_levels(candles)
+
     supports = merge_nearby_levels(supports)
     resistances = merge_nearby_levels(resistances)
-    support_prices = [x["price"] for x in supports if x["price"] < price]
-    resistance_prices = [x["price"] for x in resistances if x["price"] > price]
-    support_prices.sort(reverse=True)
-    resistance_prices.sort()
+
+    sp = sorted(
+        [x["price"] for x in supports if x["price"] < price],
+        reverse=True
+    )[:3]
+
+    rp = sorted(
+        [x["price"] for x in resistances if x["price"] > price]
+    )[:3]
+
     return {
-        "supports": support_prices[:3],
-        "resistances": resistance_prices[:3]
+        "supports": sp,
+        "resistances": rp
     }
 
 
-# ==========================================
-# اهداف و حد ضرر
-# ==========================================
+def calculate_targets_and_stop(candles, price, direction, swing_price):
+    levels = get_levels(candles, price)
 
-def calculate_targets_and_stop(candles, price, direction):
-    levels = get_market_levels(candles, price)
     supports = levels["supports"]
     resistances = levels["resistances"]
     targets = []
@@ -381,294 +810,377 @@ def calculate_targets_and_stop(candles, price, direction):
                 "price": resistances[0],
                 "percent": percent_change(price, resistances[0])
             })
-        for target in resistances[1:]:
-            distance = percent_change(price, target)
-            if distance >= MIN_TARGET_DISTANCE_PERCENT:
-                targets.append({"price": target, "percent": distance})
-        if supports:
-            stop = supports[0] * 0.998
-            stop_reason = "زیر نزدیک‌ترین حمایت"
-        else:
-            stop = price * 0.985
-            stop_reason = "حد جایگزین ۱.۵ درصدی"
-        min_stop = price * (1 - MIN_STOP_DISTANCE_PERCENT / 100)
-        stop = min(stop, min_stop)
+
+        for t in resistances[1:]:
+            d = percent_change(price, t)
+
+            if d >= MIN_TARGET_DISTANCE_PERCENT:
+                targets.append({
+                    "price": t,
+                    "percent": d
+                })
+
+        stop = (
+            swing_price * 0.998
+            if swing_price < price
+            else price * 0.985
+        )
+
+        stop = min(
+            stop,
+            price * (1 - MIN_STOP_DISTANCE_PERCENT / 100)
+        )
+
     else:
         if supports:
             targets.append({
                 "price": supports[0],
                 "percent": abs(percent_change(price, supports[0]))
             })
-        for target in supports[1:]:
-            distance = abs(percent_change(price, target))
-            if distance >= MIN_TARGET_DISTANCE_PERCENT:
-                targets.append({"price": target, "percent": distance})
-        if resistances:
-            stop = resistances[0] * 1.002
-            stop_reason = "بالای نزدیک‌ترین مقاومت"
-        else:
-            stop = price * 1.015
-            stop_reason = "حد جایگزین ۱.۵ درصدی"
-        min_stop = price * (1 + MIN_STOP_DISTANCE_PERCENT / 100)
-        stop = max(stop, min_stop)
 
-    default_steps = [1.0, 2.5, 4.0]
+        for t in supports[1:]:
+            d = abs(percent_change(price, t))
+
+            if d >= MIN_TARGET_DISTANCE_PERCENT:
+                targets.append({
+                    "price": t,
+                    "percent": d
+                })
+
+        stop = (
+            swing_price * 1.002
+            if swing_price > price
+            else price * 1.015
+        )
+
+        stop = max(
+            stop,
+            price * (1 + MIN_STOP_DISTANCE_PERCENT / 100)
+        )
+
+    steps = [1.0, 2.5, 4.0]
+
     while len(targets) < 3:
-        step = default_steps[len(targets)]
-        if direction == "BUY":
-            np = price * (1 + step / 100)
-        else:
-            np = price * (1 - step / 100)
-        targets.append({"price": np, "percent": step})
+        s = steps[len(targets)]
 
-    if direction == "BUY":
-        targets.sort(key=lambda x: x["price"])
-    else:
-        targets.sort(key=lambda x: x["price"], reverse=True)
+        np = (
+            price * (1 + s / 100)
+            if direction == "BUY"
+            else price * (1 - s / 100)
+        )
+
+        targets.append({
+            "price": np,
+            "percent": s
+        })
+
+    targets.sort(
+        key=lambda x: x["price"],
+        reverse=(direction == "SELL")
+    )
 
     targets = targets[:3]
-    splits = [50, 30, 20]
+
     for i, t in enumerate(targets):
-        t["position_pct"] = splits[i]
+        t["position_pct"] = [50, 30, 20][i]
 
     return {
         "targets": targets,
         "stop": stop,
-        "stop_reason": stop_reason,
         "supports": supports,
         "resistances": resistances
     }
 
 
-def format_targets(levels, price, direction):
-    targets = levels.get("targets", [])
-    if not targets:
-        return "🎯 اهداف معتبر پیدا نشد"
-    header = "🎯 اهداف خرید پله‌ای:" if direction == "BUY" else "🎯 اهداف خروج پله‌ای:"
-    lines = [header]
-    for i, target in enumerate(targets, 1):
-        pct = percent_change(price, target["price"])
-        pos = target.get("position_pct", 0)
-        bar_len = max(1, int(round(pos / 10)))
-        pos_bar = "█" * bar_len + "░" * (5 - bar_len)
+def format_targets(targets, price):
+    lines = ["🎯 اهداف پله‌ای:"]
+
+    for i, t in enumerate(targets, 1):
+        pct = percent_change(price, t["price"])
+        pos = t["position_pct"]
+
         lines.append(
-            f"  TP{i}  {target['price']:.8g}  "
-            f"({pct:+.2f}٪)  {pos_bar} {pos}٪"
+            f"  TP{i}: {t['price']:.6g} "
+            f"({pct:+.2f}٪) | فروش {pos}٪"
         )
+
     return "\n".join(lines)
 
 
-def rsi_interpretation(rsi):
-    if rsi >= 70: return "اشباع خرید ⚠️"
-    if rsi <= 30: return "اشباع فروش ⚠️"
-    if rsi >= 60: return "نزدیک اشباع خرید"
-    if rsi <= 40: return "نزدیک اشباع فروش"
-    return "ناحیه خنثی"
-
-
 # ==========================================
-# خلاصه ساده
+# ساخت پیام‌ها
 # ==========================================
 
-def simple_summary(candles, pressure, ratio, rsi):
-    if not is_valid_pressure(pressure):
-        return "⚠️ داده فشار نامعتبر"
-    vbar = volume_bar(ratio)
-    if ratio >= 4: vtag = "⚠️ بحرانی"
-    elif ratio >= 2: vtag = "⚠️ مشکوک"
-    elif ratio >= 1.3: vtag = "↑ بالا"
-    else: vtag = "نرمال"
-
-    bp = pressure["buy_pressure"]
-    sp = pressure["sell_pressure"]
-    if bp >= 70:
-        stag = "🟢 خرید قوی"
-        sbar = "█" * max(1, min(10, int(round(bp / 10)))) + "░" * (10 - max(1, min(10, int(round(bp / 10)))))
-    elif sp >= 70:
-        stag = "🔴 فروش قوی"
-        sbar = "█" * max(1, min(10, int(round(sp / 10)))) + "░" * (10 - max(1, min(10, int(round(sp / 10)))))
-    elif bp > sp:
-        stag = "🟢 خریداران غالب"
-        sbar = "█" * max(1, min(10, int(round(bp / 10)))) + "░" * (10 - max(1, min(10, int(round(bp / 10)))))
-    else:
-        stag = "🔴 فروشندگان غالب"
-        sbar = "█" * max(1, min(10, int(round(sp / 10)))) + "░" * (10 - max(1, min(10, int(round(sp / 10)))))
-
-    net = pressure["net"]
-    total = pressure["total"]
-    fr = abs(net) / total if total > 0 else 0
-    fbar = "█" * max(1, min(10, int(round(fr * 10)))) + "░" * (10 - max(1, min(10, int(round(fr * 10)))))
-    ftag = f"✅ +{net:,.0f} USDT" if net > 0 else f"⚠️ {net:,.0f} USDT"
-
-    return (
-        f"📊 حجم    {vbar} {ratio:.1f}x {vtag}\n"
-        f"⚖️ فشار   {sbar} {bp:.0f}/{sp:.0f} {stag}\n"
-        f"💰 جریان  {fbar} {ftag}\n"
-        f"📈 RSI    {rsi:.0f} ({rsi_interpretation(rsi)})"
-    )
-
-
-# ==========================================
-# تأیید برگشت
-# ==========================================
-
-def find_confirmed_pivot(candles, rsi=None):
-    if len(candles) < 15:
-        return None
-    recent = candles[-12:]
-    current = candles[-1]
-    previous = candles[-2]
-    low_candle = min(recent[:-1], key=lambda x: x["low"])
-    high_candle = max(recent[:-1], key=lambda x: x["high"])
-    price = current["close"]
-    rise = percent_change(low_candle["low"], price)
-    fall = percent_change(high_candle["high"], price)
-    bullish_confirmation = (
-        current["close"] > current["open"]
-        and current["close"] > previous["close"]
-        and percent_change(current["open"], current["close"]) >= MIN_CANDLE_CHANGE
-    )
-    bearish_confirmation = (
-        current["close"] < current["open"]
-        and current["close"] < previous["close"]
-        and percent_change(current["open"], current["close"]) <= -MIN_CANDLE_CHANGE
-    )
-    if 0.35 <= rise <= 1.5 and bullish_confirmation:
-        if rsi is not None and rsi > 65:
-            return None
-        return "BUY"
-    if -1.5 <= fall <= -0.35 and bearish_confirmation:
-        if rsi is not None and rsi < 35:
-            return None
-        return "SELL"
-    return None
-
-
-# ==========================================
-# تشخیص حرکت زودهنگام
-# ==========================================
-
-def detect_early_move(candles, pressure, ratio, rsi=None):
-    if not is_valid_pressure(pressure):
-        return None
-    if ratio < PRE_VOLUME_MIN:
-        return None
-    current = candles[-1]
-    previous = candles[-2]
-    change = percent_change(previous["close"], current["close"])
-    buy_pressure = pressure["buy_pressure"]
-    sell_pressure = pressure["sell_pressure"]
-    if (buy_pressure >= PRE_PRESSURE_MIN
-        and pressure["net"] > 0
-        and current["close"] > current["open"]
-        and 0 < change < 2.5):
-        if rsi is not None and rsi > 65:
-            return None
-        return {"direction": "BUY", "kind": "احتمال افزایش تقاضا"}
-    if (sell_pressure >= PRE_PRESSURE_MIN
-        and pressure["net"] < 0
-        and current["close"] < current["open"]
-        and -2.5 < change < 0):
-        if rsi is not None and rsi < 35:
-            return None
-        return {"direction": "SELL", "kind": "احتمال افزایش عرضه"}
-    return None
-
-
-# ==========================================
-# ساخت پیام
-# ==========================================
-
-def make_message(market, candles, pressure, ratio, rsi, direction, signal_type):
-    if not is_valid_pressure(pressure):
-        logging.warning("%s: invalid trade pressure; message blocked.", market["symbol"])
-        return None
+def make_swing_message(market, candles, pressure, ratio, swing):
     price = candles[-1]["close"]
-    levels = calculate_targets_and_stop(candles, price, direction)
-    if direction == "BUY":
-        title = "🟢 هشدار خرید"
-        action = "ورود خرید"
-    else:
-        title = "🔴 هشدار خروج"
-        action = "خروج / فروش"
-    summary = simple_summary(candles, pressure, ratio, rsi)
+    direction = swing["direction"]
+
+    levels = calculate_targets_and_stop(
+        candles,
+        price,
+        direction,
+        swing["swing_price"]
+    )
+
+    title = (
+        "🟢 هشدار کف (Swing Low)"
+        if direction == "BUY"
+        else "🔴 هشدار سقف (Swing High)"
+    )
+
+    reason = (
+        f"برگشت {'صعودی' if direction == 'BUY' else 'نزولی'} "
+        f"از {swing['swing_type']} در {swing['swing_price']:.6g}"
+    )
+
     stop_pct = abs(percent_change(price, levels["stop"]))
+    net_str = f"{pressure['net']:+,.0f} USDT"
+
     return (
         f"{title}\n"
         f"━━━━━━━━━━━━━━━━━━\n"
         f"💎 {market['name']}/USDT\n"
-        f"💵 {action}: {price:.8g}\n"
+        f"💵 قیمت فعلی: {price:.6g}\n"
         f"📊 تغییر روزانه: {market['day_change']:+.2f}٪\n"
-        f"📌 {signal_type}\n"
+        f"📌 {reason}\n"
+        f"📏 فاصله از سقف/کف: {swing['distance_pct']:.2f}٪\n"
         f"━━━━━━━━━━━━━━━━━━\n"
-        f"{summary}\n"
+        f"{pressure_left_right_chart(pressure)}\n"
+        f"💰 جریان خالص: {net_str}\n"
+        f"📊 حجم: {ratio:.1f}x\n"
         f"━━━━━━━━━━━━━━━━━━\n"
-        f"🛑 حد ضرر: {levels['stop']:.8g} ({stop_pct:.2f}٪)\n"
-        f"{format_targets(levels, price, direction)}\n"
+        f"🛑 حد ضرر: {levels['stop']:.6g} ({stop_pct:.2f}٪)\n"
+        f"{format_targets(levels['targets'], price)}\n"
         f"━━━━━━━━━━━━━━━━━━\n"
         f"🕐 {datetime.now().strftime('%H:%M:%S')} | تحلیل خودکار\n"
         f"⚠️ بدون تضمین سود\n"
     )
 
 
+def make_pre_message(market, candles, pressure, ratio, info, is_pump):
+    price = candles[-1]["close"]
+    c = info["confidence"]
+
+    level = (
+        "🔴 بالا"
+        if c >= 70
+        else ("🟡 متوسط" if c >= 50 else "⚪ پایین")
+    )
+
+    title = (
+        "⚡ هشدار قبل از پامپ (Pre-Pump)"
+        if is_pump
+        else "⚡ هشدار قبل از دامپ (Pre-Dump)"
+    )
+
+    net_str = f"{pressure['net']:+,.0f} USDT"
+
+    return (
+        f"{title}\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"💎 {market['name']}/USDT\n"
+        f"💵 قیمت: {price:.6g}  |  روزانه: {market['day_change']:+.2f}٪\n"
+        f"🎯 اطمینان: {level} ({c}٪)\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"{pressure_left_right_chart(pressure)}\n"
+        f"💰 جریان خالص: {net_str}\n"
+        f"📊 حجم: {info['volume_ratio']:.1f}x "
+        f"| فشردگی: {info['squeeze']:.2f}٪\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"⚠️ هشدار قبل از وقوع، نه تضمین\n"
+        f"🕐 {datetime.now().strftime('%H:%M:%S')}\n"
+    )
+
+
+def make_pump_dump_message(market, candles, pressure, ratio, info, is_pump):
+    price = candles[-1]["close"]
+
+    title = (
+        "🚀 هشدار پامپ (Pump)"
+        if is_pump
+        else "📉 هشدار دامپ (Dump)"
+    )
+
+    detail = (
+        f"📈 رشد: +{info['gain_pct']:.2f}٪ | شدت: {info['severity']}"
+        if is_pump
+        else (
+            f"📉 افت: -{info['drop_pct']:.2f}٪ "
+            f"| کندل: {info['single_pct']:.2f}٪ "
+            f"| {info['severity']}"
+        )
+    )
+
+    net_str = f"{pressure['net']:+,.0f} USDT"
+
+    return (
+        f"{title}\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"💎 {market['name']}/USDT\n"
+        f"💵 {price:.6g}  |  روزانه: {market['day_change']:+.2f}٪\n"
+        f"{detail}\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"{pressure_left_right_chart(pressure)}\n"
+        f"💰 جریان خالص: {net_str}\n"
+        f"📊 حجم: {ratio:.2f}x\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"{'🛑 از ورود در سقف خودداری کنید' if is_pump else '🛑 از خرید در ریزش خودداری کنید'}\n"
+        f"🕐 {datetime.now().strftime('%H:%M:%S')}\n"
+    )
+
+
+def make_suspicious_volume_message(market, candles, pressure, ratio, info):
+    price = candles[-1]["close"]
+    net_str = f"{info['net_flow']:+,.0f} USDT"
+
+    return (
+        f"📊 هشدار حجم مشکوک\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"💎 {market['name']}/USDT\n"
+        f"💵 {price:.6g}  |  روزانه: {market['day_change']:+.2f}٪\n"
+        f"📌 {info['level']} ({ratio:.2f}x میانگین)\n"
+        f"🔎 جهت: {info['side']}\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"{pressure_left_right_chart(pressure)}\n"
+        f"💰 جریان خالص: {net_str}\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
+        f"🕐 {datetime.now().strftime('%H:%M:%S')}\n"
+    )
+
+
 # ==========================================
-# اسکن هر ارز
+# اسکن بازار
 # ==========================================
 
 def scan_market(market, state):
     symbol = market["symbol"]
     candles = get_candles(symbol)
+
     if len(candles) < 25:
-        logging.info("%s: insufficient candles", symbol)
         return
+
     price = candles[-1]["close"]
+
     if price <= 0:
         return
+
     ratio = volume_analysis(candles)
-    rsi = calculate_rsi(candles)
     pressure = trade_pressure(symbol)
+
     if not is_valid_pressure(pressure):
-        logging.warning("%s: invalid or unavailable trade pressure; skipped.", symbol)
         return
 
-    if abs(market["day_change"]) >= 10 and 45 <= rsi <= 55:
-        logging.info("%s: RSI inconsistent with daily change, skipped.", symbol)
-        return
+    # ۱) سقف/کف
+    swing = get_swing_signal(candles)
 
-    early = detect_early_move(candles, pressure, ratio, rsi)
-    if early:
-        direction = early["direction"]
-        key = symbol + "_EARLY_" + direction
+    if swing:
+        direction = swing["direction"]
+        key = symbol + "_SWING_" + direction
+
         if time.time() - state.get(key, 0) >= MIN_SIGNAL_GAP:
-            if has_recent_opposite_signal(symbol, direction, state):
-                logging.info("%s: opposite signal recently sent, skipped.", symbol)
-            else:
-                message = make_message(market, candles, pressure, ratio, rsi, direction, early["kind"])
-                if message and send_telegram(message):
+            if not has_recent_opposite_signal(symbol, direction, state):
+                msg = make_swing_message(
+                    market,
+                    candles,
+                    pressure,
+                    ratio,
+                    swing
+                )
+
+                if msg and send_telegram(msg):
                     state[key] = time.time()
 
-    pivot_direction = find_confirmed_pivot(candles, rsi)
-    if pivot_direction:
-        ok = True
-        if ratio < PRE_VOLUME_MIN:
-            ok = False
-        if pivot_direction == "BUY" and pressure["buy_pressure"] < PRE_PRESSURE_MIN:
-            ok = False
-        if pivot_direction == "SELL" and pressure["sell_pressure"] < PRE_PRESSURE_MIN:
-            ok = False
-        if ok:
-            key = symbol + "_PIVOT_" + pivot_direction
-            if time.time() - state.get(key, 0) >= MIN_SIGNAL_GAP:
-                if has_recent_opposite_signal(symbol, pivot_direction, state):
-                    logging.info("%s: opposite signal recently sent, skipped.", symbol)
-                else:
-                    message = make_message(
-                        market, candles, pressure, ratio, rsi,
-                        pivot_direction,
-                        "برگشت احتمالی با تأیید کندل و فشار معاملات"
-                    )
-                    if message and send_telegram(message):
-                        state[key] = time.time()
+    # ۲) پامپ/دامپ
+    pump = detect_pump(candles, ratio, pressure)
+
+    if pump:
+        key = symbol + "_PUMP"
+
+        if time.time() - state.get(key, 0) >= MIN_PUMP_DUMP_GAP:
+            msg = make_pump_dump_message(
+                market,
+                candles,
+                pressure,
+                ratio,
+                pump,
+                True
+            )
+
+            if msg and send_telegram(msg):
+                state[key] = time.time()
+
+    dump = detect_dump(candles, ratio, pressure)
+
+    if dump:
+        key = symbol + "_DUMP"
+
+        if time.time() - state.get(key, 0) >= MIN_PUMP_DUMP_GAP:
+            msg = make_pump_dump_message(
+                market,
+                candles,
+                pressure,
+                ratio,
+                dump,
+                False
+            )
+
+            if msg and send_telegram(msg):
+                state[key] = time.time()
+
+    # ۳) پیش‌بینی پامپ/دامپ
+    pre_pump = detect_pre_pump(candles, pressure, ratio)
+
+    if pre_pump:
+        key = symbol + "_PRE_PUMP"
+
+        if time.time() - state.get(key, 0) >= MIN_PRE_GAP:
+            msg = make_pre_message(
+                market,
+                candles,
+                pressure,
+                ratio,
+                pre_pump,
+                True
+            )
+
+            if msg and send_telegram(msg):
+                state[key] = time.time()
+
+    pre_dump = detect_pre_dump(candles, pressure, ratio)
+
+    if pre_dump:
+        key = symbol + "_PRE_DUMP"
+
+        if time.time() - state.get(key, 0) >= MIN_PRE_GAP:
+            msg = make_pre_message(
+                market,
+                candles,
+                pressure,
+                ratio,
+                pre_dump,
+                False
+            )
+
+            if msg and send_telegram(msg):
+                state[key] = time.time()
+
+    # ۴) حجم مشکوک
+    sus_vol = detect_suspicious_volume(candles, pressure, ratio)
+
+    if sus_vol:
+        key = symbol + "_SUSVOL"
+
+        if time.time() - state.get(key, 0) >= MIN_SUSPICIOUS_GAP:
+            msg = make_suspicious_volume_message(
+                market,
+                candles,
+                pressure,
+                ratio,
+                sus_vol
+            )
+
+            if msg and send_telegram(msg):
+                state[key] = time.time()
 
 
 # ==========================================
@@ -676,26 +1188,44 @@ def scan_market(market, state):
 # ==========================================
 
 def main():
-    logging.info("Scanner started.")
     if not BOT_TOKEN or not CHAT_ID:
-        logging.error("TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID missing.")
+        logging.error("Telegram credentials missing.")
         return
+
     state = load_state()
-    markets = get_markets()
-    if not markets:
-        logging.error("No markets received.")
-        return
-    logging.info("Scanning %s USDT markets.", len(markets))
-    for market in markets:
+    logging.info("Scanner started.")
+
+    while True:
         try:
-            logging.info("Scanning %s", market["symbol"])
-            scan_market(market, state)
+            markets = get_markets()
+
+            if not markets:
+                logging.warning("No markets received.")
+                time.sleep(30)
+                continue
+
+            for market in markets:
+                try:
+                    scan_market(market, state)
+                    time.sleep(SCAN_DELAY)
+
+                except Exception:
+                    logging.exception(
+                        "Scan error for %s",
+                        market["symbol"]
+                    )
+
             save_state(state)
-            time.sleep(SCAN_DELAY)
+
+            logging.info(
+                "Scan completed. Markets: %s",
+                len(markets)
+            )
+
         except Exception:
-            logging.exception("Error scanning %s", market["symbol"])
-    save_state(state)
-    logging.info("Scan completed.")
+            logging.exception("Main loop error")
+
+        time.sleep(60)
 
 
 if __name__ == "__main__":
