@@ -778,14 +778,17 @@ def pressure_left_right_chart(pressure):
     if not is_valid_pressure(pressure):
         return ""
 
-    sell_p = pressure["sell_pressure"]
     buy_p = pressure["buy_pressure"]
+    sell_p = pressure["sell_pressure"]
 
-    left_len = max(1, min(10, int(round(buy_p / 10))))
-    right_len = max(1, min(10, int(round(sell_p / 10))))
+    buy_val = pressure["buy"]
+    sell_val = pressure["sell"]
 
-    left_bar = "🟢" * left_len
-    right_bar = "🔴" * right_len
+    # نمودار یکپارچه با مجموع ۲۰ خانه
+    buy_blocks = max(0, min(20, round(buy_p / 5)))
+    sell_blocks = 20 - buy_blocks
+
+    chart = "🟢" * buy_blocks + "🔴" * sell_blocks
 
     if buy_p >= 70:
         status = "🟢 فشار خرید قوی"
@@ -797,9 +800,11 @@ def pressure_left_right_chart(pressure):
         status = "🔴 فروشندگان غالب"
 
     return (
-        f"🔴 فروشنده: {sell_p:.1f}٪\n"
-        f"🟢 خریدار: {buy_p:.1f}٪\n"
-        f"{left_bar} │ {right_bar}\n"
+        f"🟢 خریدار {buy_p:.1f}%"
+        f"                 🔴 فروشنده {sell_p:.1f}%\n"
+        f"{chart}\n"
+        f"🟢 ورود {buy_val:,.0f}"
+        f"                 🔴 خروج {sell_val:,.0f}\n"
         f"{status}"
     )
 
