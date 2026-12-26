@@ -353,6 +353,7 @@ COIN_NAMES = {
     "USTC": ["terrausd classic"],
 }
 
+
 def _clean_news_text(value):
     if not value:
         return ""
