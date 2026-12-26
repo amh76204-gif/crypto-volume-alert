@@ -108,7 +108,7 @@ def api_get(url, params=None, timeout=15):
 
 
 def send_telegram(message):
-        message = add_telegram_timestamp(message)
+    message =add_telegram_timestamp(message)
     if not BOT_TOKEN or not CHAT_ID:
         logging.error("اطلاعات اتصال تلگرام تنظیم نشده است.")
         return False
