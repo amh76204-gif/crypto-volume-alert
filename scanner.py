@@ -781,11 +781,11 @@ def pressure_left_right_chart(pressure):
     sell_p = pressure["sell_pressure"]
     buy_p = pressure["buy_pressure"]
 
-    left_len = max(1, min(10, int(round(sell_p / 10))))
-    right_len = max(1, min(10, int(round(buy_p / 10))))
+    left_len = max(1, min(10, int(round(buy_p / 10))))
+    right_len = max(1, min(10, int(round(sell_p / 10))))
 
-    left_bar = "🔴" * left_len
-    right_bar = "🟢" * right_len
+    left_bar = "🟢" * left_len
+    right_bar = "🔴" * right_len
 
     if buy_p >= 70:
         status = "🟢 فشار خرید قوی"
