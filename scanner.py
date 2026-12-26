@@ -11,6 +11,14 @@ import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
 from datetime import datetime, timezone, timedelta
 
+def telegram_timestamp():
+    iran_tz = timezone(timedelta(hours=3, minutes=30))
+    now = datetime.now(iran_tz)
+    return now.strftime("%Y/%m/%d | %H:%M:%S")
+
+
+def add_telegram_timestamp(message):
+    return f"{message}\n🕒 تاریخ و ساعت ایران: {telegram_timestamp()}"
 # ==========================================
 # تنظیمات
 # ==========================================
@@ -100,6 +108,7 @@ def api_get(url, params=None, timeout=15):
 
 
 def send_telegram(message):
+        message = add_telegram_timestamp(message)
     if not BOT_TOKEN or not CHAT_ID:
         logging.error("اطلاعات اتصال تلگرام تنظیم نشده است.")
         return False
