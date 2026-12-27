@@ -796,26 +796,41 @@ def classify_market_structure(candles):
 # ==========================================
 
 def detect_swing_points(candles):
-                        "متوسط 🔥🔥"
-                    if drop <= -10 or ratio >= 4
-                    else "خفیف 🔥"
-                )
-            )
+    swings = []
+
+    if len(candles) < SWING_LEFT + SWING_RIGHT + 2:
+        return swings
+
+    start = max(
+        SWING_LEFT,
+        len(candles) - SWING_LOOKBACK
+    )
+
+    end = len(candles) - SWING_RIGHT
+
+    for i in range(start, end):
+        c = candles[i]
+
+        window = (
+            candles[i - SWING_LEFT:i]
+            + candles[i + 1:i + SWING_RIGHT + 1]
         )
 
-        return {
-            "drop_pct": drop,
-            "severity": sev,
-            "flash": flash
-        }
+        if all(c["high"] >= x["high"] for x in window):
+            swings.append({
+                "index": i,
+                "type": "HIGH",
+                "price": c["high"]
+            })
 
-    return None
-    return {
-        "stop": stop,
-        "targets": valid,
-        "atr": atr,
-        "risk": risk
-    }
+        if all(c["low"] <= x["low"] for x in window):
+            swings.append({
+                "index": i,
+                "type": "LOW",
+                "price": c["low"]
+            })
+
+    return swings
 
 
 def make_levels_message(levels, price, direction):
