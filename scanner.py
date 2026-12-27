@@ -397,7 +397,7 @@ def format_swing_levels(levels, price, direction):
 
         if not math.isfinite(target_price) or not math.isfinite(target_percent):
             continue
-            def get_candles(symbol, resolution="5", count=None):
+def get_candles(symbol, resolution="5", count=None):
     """دریافت کندل بسته‌شده؛ resolution با API سازگار با UDF نوبیتکس است."""
     interval_minutes = {
         "5": 5,
