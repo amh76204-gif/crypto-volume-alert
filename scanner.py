@@ -14,7 +14,6 @@ STATE_FILE = "state.json"
 
 VOLUME_USD_MIN = 50000
 VOLUME_MULTIPLIER = 4
-TOP_MARKETS = 20
 CANDLE_MINUTES = "5"
 CANDLE_SECONDS = 300
 REQUEST_TIMEOUT = 25
@@ -386,22 +385,13 @@ def scan_crypto(state):
     if usdt_price <= 0:
         raise RuntimeError("Invalid USDT price")
 
-    candidates = []
-    for pair, item in markets.items():
-        if not (pair.endswith("-rls") or pair.endswith("-usdt")):
-            continue
+    # Scan only USDT purchased/sold against Iranian rial.
+    candidates = [("usdt-rls", usdt_market)]
+    print("Checking only USDT/IRT market")
 
-        turnover = safe_float(item.get("volumeDst"))
-        latest = safe_float(item.get("latest"))
+    sent_alerts = 0
 
-        if turnover > 0 and latest > 0:
-            candidates.append((turnover, pair))
-
-    candidates.sort(reverse=True)
-    candidates = candidates[:TOP_MARKETS]
-    print(f"Checking top {len(candidates)} markets")
-
-    for _, pair in candidates:
+    for pair, _market_data in candidates:
         try:
             coin, quote = pair.split("-")
             coin = coin.upper()
@@ -550,6 +540,7 @@ def scan_crypto(state):
                         early_rsi, early_close_position
                     )
                     send(early_message)
+                    sent_alerts += 1
                     state[early_state_key] = early_candle_time
                     save_state(state)
                     print(f"Early pre-pump watch sent: {symbol}")
@@ -668,6 +659,7 @@ def scan_crypto(state):
             )
 
             send(message)
+            sent_alerts += 1
             state[alert_state_key] = confirmed_candle_time
             save_state(state)
             print(f"Strict confirmed alert sent: {symbol} ({direction})")
@@ -682,6 +674,7 @@ def scan_crypto(state):
             continue
 
     print("Strict Nobitex crypto scan finished")
+    return sent_alerts
 
 
 # -------------------- Main --------------------
@@ -699,7 +692,19 @@ def main():
     state = load_state()
 
     try:
-        scan_crypto(state)
+        sent_alerts = scan_crypto(state)
+        if sent_alerts:
+            status_message = (
+                f"\u2705 \u0627\u0633\u06a9\u0646 USDT/IRT \u062a\u0645\u0627\u0645 \u0634\u062f. "
+                f"\u062a\u0639\u062f\u0627\u062f \u0647\u0634\u062f\u0627\u0631\u0647\u0627\u06cc \u0627\u0631\u0633\u0627\u0644\u200c\u0634\u062f\u0647: {sent_alerts}"
+            )
+        else:
+            status_message = (
+                "\u2705 \u0627\u0633\u06a9\u0646 USDT/IRT \u062a\u0645\u0627\u0645 \u0634\u062f. "
+                "\u0627\u06cc\u0646 \u0646\u0648\u0628\u062a \u0647\u0634\u062f\u0627\u0631 \u062e\u0631\u06cc\u062f\u060c \u0641\u0631\u0648\u0634 \u06cc\u0627 \u067e\u06cc\u0634\u200c\u0647\u0634\u062f\u0627\u0631 \u067e\u0627\u0645\u067e \u067e\u06cc\u062f\u0627 \u0646\u0634\u062f."
+            )
+        send(status_message)
+        print("Telegram scan status sent")
     except Exception as error:
         print(f"Nobitex crypto scan failed: {type(error).__name__}: {error}")
         raise
