@@ -17,8 +17,12 @@ VOLUME_MULTIPLIER = 4
 TOP_MARKETS = 20
 CANDLE_MINUTES = "5"
 
-TELEGRAM_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN") or os.getenv("TELEGRAM_TOKEN", "")
+TELEGRAM_TOKEN = (
+    os.getenv("TELEGRAM_BOT_TOKEN")
+    or os.getenv("TELEGRAM_TOKEN", "")
+)
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
+
 IRAN = ZoneInfo("Asia/Tehran")
 
 
@@ -29,6 +33,7 @@ def get_json(url):
         url,
         headers={"User-Agent": "Mozilla/5.0"}
     )
+
     with urllib.request.urlopen(request, timeout=25) as response:
         return json.loads(response.read().decode("utf-8"))
 
@@ -40,13 +45,18 @@ def send(message):
             "TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID secrets"
         )
 
-    url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
+    url = (
+        f"https://api.telegram.org/"
+        f"bot{TELEGRAM_TOKEN}/sendMessage"
+    )
+
     payload = urllib.parse.urlencode({
         "chat_id": TELEGRAM_CHAT_ID,
         "text": message
     }).encode()
 
     request = urllib.request.Request(url, data=payload)
+
     with urllib.request.urlopen(request, timeout=25) as response:
         result = json.loads(response.read().decode("utf-8"))
 
@@ -74,12 +84,14 @@ def save_state(state):
 def money(value, quote):
     if quote == "RLS":
         return f"{value / 10:,.0f} تومان"
+
     return f"{value:,.2f} تتر"
 
 
 def display_price(value, quote):
     if quote == "RLS":
         return f"{value / 10:,.0f} تومان"
+
     return f"{value:,.6f} تتر"
 
 
@@ -90,11 +102,17 @@ def display_indicator(value, quote):
 
 def bar(buy_pct, sell_pct, width=20):
     total = buy_pct + sell_pct
+
     if total <= 0:
         return "⬜" * width
 
-    buy_blocks = max(0, min(width, round(width * buy_pct / total)))
+    buy_blocks = max(
+        0,
+        min(width, round(width * buy_pct / total))
+    )
+
     sell_blocks = width - buy_blocks
+
     return "🟩" * buy_blocks + "🟥" * sell_blocks
 
 
@@ -122,18 +140,27 @@ def rsi(values, period=14):
         for index in range(1, len(values))
     ]
 
-    gains = [max(change, 0) for change in changes[-period:]]
-    losses = [max(-change, 0) for change in changes[-period:]]
+    gains = [
+        max(change, 0)
+        for change in changes[-period:]
+    ]
+
+    losses = [
+        max(-change, 0)
+        for change in changes[-period:]
+    ]
 
     average_gain = sum(gains) / period
     average_loss = sum(losses) / period
 
     if average_loss == 0:
         return 100.0
+
     if average_gain == 0:
         return 0.0
 
     relative_strength = average_gain / average_loss
+
     return 100 - (100 / (1 + relative_strength))
 
 
@@ -142,6 +169,7 @@ def atr(highs, lows, closes, period=14):
         return None
 
     true_ranges = []
+
     for index in range(1, len(closes)):
         true_ranges.append(max(
             highs[index] - lows[index],
@@ -155,24 +183,34 @@ def atr(highs, lows, closes, period=14):
 # -------------------- Crypto scanner --------------------
 
 def scan_crypto(state, report):
+
     print("Starting Nobitex crypto scan", flush=True)
 
     stats_data = get_json(NOBITEX + "/market/stats")
+
     if stats_data.get("status") != "ok":
         raise RuntimeError("Nobitex market stats unavailable")
 
     markets = stats_data.get("stats", {})
+
     usdt_market = markets.get("usdt-rls")
+
     if not usdt_market:
         raise RuntimeError("USDT/RLS price not found")
 
     usdt_price = float(usdt_market.get("latest", 0))
+
     if usdt_price <= 0:
         raise RuntimeError("Invalid USDT price")
 
     candidates = []
+
     for pair, item in markets.items():
-        if not (pair.endswith("-rls") or pair.endswith("-usdt")):
+
+        if not (
+            pair.endswith("-rls")
+            or pair.endswith("-usdt")
+        ):
             continue
 
         try:
@@ -196,11 +234,15 @@ def scan_crypto(state, report):
     )
 
     for index, (_, pair) in enumerate(candidates, start=1):
+
         coin, quote = pair.split("-")
+
         coin = coin.upper()
         quote = quote.upper()
 
-        symbol = coin + ("IRT" if quote == "RLS" else "USDT")
+        symbol = coin + (
+            "IRT" if quote == "RLS" else "USDT"
+        )
 
         report["markets_started"] += 1
 
@@ -219,11 +261,23 @@ def scan_crypto(state, report):
                 "countback": 60
             })
 
-            candles = get_json(
-                NOBITEX + "/market/udf/history?" + query
-            )
+            # دریافت کندل‌ها
+            # خطای این بخش مانع تحلیل همان بازار می‌شود.
+            try:
+                candles = get_json(
+                    NOBITEX + "/market/udf/history?" + query
+                )
+
+            except Exception as error:
+                raise RuntimeError(
+                    f"CANDLE API ERROR for {symbol}: {error}"
+                ) from error
 
             if candles.get("s") != "ok":
+                print(
+                    f"CANDLE DATA unavailable for {symbol}",
+                    flush=True
+                )
                 continue
 
             arrays = [
@@ -232,22 +286,33 @@ def scan_crypto(state, report):
             ]
 
             if min(map(len, arrays)) < 30:
+                print(
+                    f"Not enough candle data for {symbol}",
+                    flush=True
+                )
                 continue
 
-            # Exclude the newest candle because it may still be forming.
+            # حذف کندل آخر چون ممکن است هنوز کامل نشده باشد.
             count = min(map(len, arrays)) - 1
 
             highs = [
-                float(value) for value in arrays[2][:count]
+                float(value)
+                for value in arrays[2][:count]
             ]
+
             lows = [
-                float(value) for value in arrays[3][:count]
+                float(value)
+                for value in arrays[3][:count]
             ]
+
             closes = [
-                float(value) for value in arrays[4][:count]
+                float(value)
+                for value in arrays[4][:count]
             ]
+
             volumes = [
-                float(value) for value in arrays[5][:count]
+                float(value)
+                for value in arrays[5][:count]
             ]
 
             if len(closes) < 30:
@@ -260,9 +325,11 @@ def scan_crypto(state, report):
                 continue
 
             change = (
-                (close_price - open_price) / open_price * 100
+                (close_price - open_price)
+                / open_price * 100
             )
 
+            # محاسبه اندیکاتورها
             ema9 = ema(closes, 9)
             ema21 = ema(closes, 21)
             rsi14 = rsi(closes, 14)
@@ -274,7 +341,7 @@ def scan_crypto(state, report):
             ):
                 continue
 
-            # Compare latest completed candle turnover with prior candles.
+            # بررسی حجم غیرعادی
             previous_turnovers = [
                 volumes[index] * closes[index]
                 for index in range(
@@ -304,58 +371,94 @@ def scan_crypto(state, report):
                 )
             )
 
-            # The API response is a limited recent-trades sample.
-            trade_data = get_json(
-                NOBITEX + f"/v2/trades/{symbol}"
-            )
-
-            trades = trade_data.get("trades", [])[:60]
+            # -------------------- Recent trades --------------------
+            # خطای دریافت معاملات نباید تحلیل کندل‌ها را متوقف کند.
 
             buy_value = 0.0
             sell_value = 0.0
+            total_trade_value = 0.0
 
-            for trade in trades:
-                try:
-                    value = (
-                        float(trade["price"])
-                        * float(trade["volume"])
+            buy_pct = None
+            sell_pct = None
+
+            trade_data_available = False
+
+            try:
+                trade_data = get_json(
+                    NOBITEX + f"/v2/trades/{symbol}"
+                )
+
+                trades = trade_data.get("trades", [])[:60]
+
+                for trade in trades:
+
+                    try:
+                        value = (
+                            float(trade["price"])
+                            * float(trade["volume"])
+                        )
+
+                        trade_type = str(
+                            trade.get("type", "")
+                        ).lower()
+
+                        if trade_type == "buy":
+                            buy_value += value
+
+                        elif trade_type == "sell":
+                            sell_value += value
+
+                    except (
+                        KeyError,
+                        TypeError,
+                        ValueError
+                    ):
+                        continue
+
+                total_trade_value = buy_value + sell_value
+
+                if total_trade_value > 0:
+
+                    buy_pct = (
+                        buy_value / total_trade_value * 100
                     )
 
-                    trade_type = str(
-                        trade.get("type", "")
-                    ).lower()
+                    sell_pct = (
+                        sell_value / total_trade_value * 100
+                    )
 
-                    if trade_type == "buy":
-                        buy_value += value
-                    elif trade_type == "sell":
-                        sell_value += value
+                    trade_data_available = True
 
-                except (KeyError, TypeError, ValueError):
-                    continue
+                else:
+                    print(
+                        f"TRADES API returned no usable data "
+                        f"for {symbol}",
+                        flush=True
+                    )
 
-            total_trade_value = buy_value + sell_value
+            except Exception as error:
 
-            if total_trade_value > 0:
-                buy_pct = (
-                    buy_value / total_trade_value * 100
+                report["trade_api_errors"] += 1
+
+                report["trade_error_details"].append(
+                    f"{symbol}: {error}"
                 )
-                sell_pct = (
-                    sell_value / total_trade_value * 100
+
+                print(
+                    f"TRADES API ERROR for {symbol}: {error}",
+                    flush=True
                 )
-                trade_data_available = True
 
-            else:
-                buy_pct = 0.0
-                sell_pct = 0.0
-                trade_data_available = False
+            # -------------------- Signal confirmations --------------------
 
-            # Three independent confirmations for each direction.
             buy_trend = (
-                ema9 > ema21 and close_price > ema9
+                ema9 > ema21
+                and close_price > ema9
             )
 
             buy_momentum = (
-                50 <= rsi14 <= 70 and change > 0
+                50 <= rsi14 <= 70
+                and change > 0
             )
 
             buy_flow = (
@@ -365,11 +468,13 @@ def scan_crypto(state, report):
             )
 
             sell_trend = (
-                ema9 < ema21 and close_price < ema9
+                ema9 < ema21
+                and close_price < ema9
             )
 
             sell_momentum = (
-                30 <= rsi14 <= 50 and change < 0
+                30 <= rsi14 <= 50
+                and change < 0
             )
 
             sell_flow = (
@@ -393,46 +498,64 @@ def scan_crypto(state, report):
             direction = "wait"
 
             if buy_score == 3 and buy_score > sell_score:
+
                 signal = "🟢 خرید تأییدشده (۳ از ۳)"
                 direction = "buy"
 
             elif sell_score == 3 and sell_score > buy_score:
+
                 signal = "🔴 فروش تأییدشده (۳ از ۳)"
                 direction = "sell"
 
             elif buy_score >= 2 and buy_score > sell_score:
+
                 signal = (
                     f"🟡 در انتظار تأیید خرید ({buy_score} از ۳)"
                 )
 
             elif sell_score >= 2 and sell_score > buy_score:
+
                 signal = (
                     f"🟡 در انتظار تأیید فروش ({sell_score} از ۳)"
                 )
 
             else:
+
                 signal = "⚪ عدم ورود؛ شرایط کافی نیست"
 
-            # Reference levels are shown only for fully confirmed signals.
+            # -------------------- Reference levels --------------------
+
             entry = close_price
 
             if atr14 > 0 and direction == "buy":
+
                 stop = entry - 1.5 * atr14
                 target1 = entry + 1.5 * atr14
                 target2 = entry + 3.0 * atr14
 
             elif atr14 > 0 and direction == "sell":
+
                 stop = entry + 1.5 * atr14
                 target1 = entry - 1.5 * atr14
                 target2 = entry - 3.0 * atr14
 
             else:
-                stop = target1 = target2 = None
 
-            # Avoid sending low-activity neutral messages.
-            if direction == "wait" and buy_score < 2 and sell_score < 2:
+                stop = None
+                target1 = None
+                target2 = None
+
+            # جلوگیری از ارسال پیام‌های خنثی و کم‌اهمیت
+            if (
+                direction == "wait"
+                and buy_score < 2
+                and sell_score < 2
+            ):
+
                 if not suspicious_volume and abs(change) < 1.0:
                     continue
+
+            # -------------------- Message values --------------------
 
             total_text = (
                 money(total_trade_value, quote)
@@ -452,41 +575,80 @@ def scan_crypto(state, report):
                 else "نامشخص"
             )
 
+            if trade_data_available:
+
+                flow_text = (
+                    f"{bar(buy_pct, sell_pct)}\n"
+                    f"🟩 خرید: {buy_pct:.1f}% | "
+                    f"🟥 فروش: {sell_pct:.1f}%"
+                )
+
+            else:
+
+                flow_text = (
+                    "داده معاملات در دسترس نیست؛ "
+                    "قدرت خرید و فروش نامشخص است."
+                )
+
+            # -------------------- Telegram message --------------------
+
             message = (
                 f"🚨 بررسی بازار نوبیتکس | {coin}\n\n"
+
                 f"💰 قیمت: {display_price(close_price, quote)}\n"
+
                 f"📊 تغییر کندل ۵ دقیقه‌ای: {change:+.2f}%\n"
-                f"📈 EMA9: {display_indicator(ema9, quote):,.4f} | "
-                f"EMA21: {display_indicator(ema21, quote):,.4f}\n"
+
+                f"📈 EMA9: "
+                f"{display_indicator(ema9, quote):,.4f} | "
+                f"EMA21: "
+                f"{display_indicator(ema21, quote):,.4f}\n"
+
                 f"⚖️ RSI14: {rsi14:.1f}\n"
+
                 f"📦 حجم غیرعادی کندل: "
                 f"{'بله' if suspicious_volume else 'خیر'}\n\n"
+
                 f"قدرت خرید و فروش (۶۰ معامله اخیر):\n"
-                f"{bar(buy_pct, sell_pct)}\n"
-                f"🟩 خرید: {buy_pct:.1f}% | "
-                f"🟥 فروش: {sell_pct:.1f}%\n\n"
+                f"{flow_text}\n\n"
+
                 f"ارزش معاملات نمونه اخیر:\n"
+
                 f"🟩 خرید: {buy_text}\n"
                 f"🟥 فروش: {sell_text}\n"
                 f"📊 کل: {total_text}\n\n"
+
                 f"تأیید خرید: {buy_score}/۳ | "
                 f"تأیید فروش: {sell_score}/۳\n"
+
                 f"📌 نتیجه بررسی: {signal}\n"
             )
 
             if stop is not None:
+
                 divisor = 10 if quote == "RLS" else 1
 
                 message += (
-                    f"\n📍 ورود مرجع: {entry / divisor:,.4f}\n"
-                    f"🛑 حد ضرر مرجع: {stop / divisor:,.4f}\n"
-                    f"🎯 هدف اول: {target1 / divisor:,.4f}\n"
-                    f"🎯 هدف دوم: {target2 / divisor:,.4f}\n"
+                    f"\n📍 ورود مرجع: "
+                    f"{entry / divisor:,.4f}\n"
+
+                    f"🛑 حد ضرر مرجع: "
+                    f"{stop / divisor:,.4f}\n"
+
+                    f"🎯 هدف اول: "
+                    f"{target1 / divisor:,.4f}\n"
+
+                    f"🎯 هدف دوم: "
+                    f"{target2 / divisor:,.4f}\n"
                 )
 
             message += (
-                "\n⚠️ این پیام هشدار تحلیلی است، نه تضمین سود یا دستور معامله."
-                "\n⚠️ حجم معاملات خریدوفروش بر اساس نمونه محدودی از معاملات اخیر است."
+                "\n⚠️ این پیام هشدار تحلیلی است، "
+                "نه تضمین سود یا دستور معامله."
+
+                "\n⚠️ حجم معاملات خریدوفروش بر اساس "
+                "نمونه محدودی از معاملات اخیر است."
+
                 f"\n🕒 زمان ایران: {iran_time()}"
             )
 
@@ -502,6 +664,7 @@ def scan_crypto(state, report):
             time.sleep(1.1)
 
         except Exception as error:
+
             report["market_errors"] += 1
 
             print(
@@ -511,13 +674,20 @@ def scan_crypto(state, report):
 
             continue
 
-    print("Nobitex crypto scan finished", flush=True)
+    print(
+        "Nobitex crypto scan finished",
+        flush=True
+    )
 
 
 # -------------------- Dollar, gold and oil scanner --------------------
 
 def scan_macro(state):
-    print("Starting dollar, gold and oil scan", flush=True)
+
+    print(
+        "Starting dollar, gold and oil scan",
+        flush=True
+    )
 
     assets = [
         ("usd", "💵 دلار آزاد ایران"),
@@ -526,10 +696,16 @@ def scan_macro(state):
     ]
 
     now = time.time()
+
     last_run = state.get("macro_last_run", 0)
 
     if now - last_run < 900:
-        print("Macro scan skipped; 15 minutes not elapsed")
+
+        print(
+            "Macro scan skipped; 15 minutes not elapsed",
+            flush=True
+        )
+
         return
 
     state["macro_last_run"] = now
@@ -538,12 +714,14 @@ def scan_macro(state):
     source_times = []
 
     for asset_id, title in assets:
+
         try:
             data = get_json(
                 RATE_BASE + asset_id + ".json"
             )
 
             item = data["item"]
+
             price = float(item["price"])
 
             unit = (
@@ -561,9 +739,11 @@ def scan_macro(state):
                 continue
 
             state_key = "macro_" + asset_id
+
             old_price = state.get(state_key)
 
             if old_price is None:
+
                 state[state_key] = price
                 continue
 
@@ -573,7 +753,8 @@ def scan_macro(state):
                 continue
 
             change = (
-                (price - old_price) / old_price * 100
+                (price - old_price)
+                / old_price * 100
             )
 
             trend_label = (
@@ -590,15 +771,18 @@ def scan_macro(state):
             )
 
             source_times.append(updated)
+
             state[state_key] = price
 
         except Exception as error:
+
             print(
                 f"Macro {asset_id} failed: {error}",
                 flush=True
             )
 
     if changed_assets:
+
         send(
             "🌍 وضعیت بازار:\n\n"
             + "\n\n".join(changed_assets)
@@ -611,6 +795,7 @@ def scan_macro(state):
 # -------------------- Main --------------------
 
 def main():
+
     print("Scanner started", flush=True)
 
     state = load_state()
@@ -620,6 +805,8 @@ def main():
         "markets_started": 0,
         "alerts_sent": 0,
         "market_errors": 0,
+        "trade_api_errors": 0,
+        "trade_error_details": [],
         "fatal_errors": [],
     }
 
@@ -627,6 +814,7 @@ def main():
         scan_crypto(state, report)
 
     except Exception as error:
+
         report["fatal_errors"].append(
             f"خطای اسکن نوبیتکس: {error}"
         )
@@ -640,6 +828,7 @@ def main():
         scan_macro(state)
 
     except Exception as error:
+
         report["fatal_errors"].append(
             f"خطای بررسی دلار/طلا/نفت: {error}"
         )
@@ -653,6 +842,7 @@ def main():
         save_state(state)
 
     except Exception as error:
+
         report["fatal_errors"].append(
             f"خطای ذخیره وضعیت: {error}"
         )
@@ -669,18 +859,42 @@ def main():
 
     summary = (
         "📋 گزارش پایان اسکن نوبیتکس\n\n"
-        f"📊 بازارهای منتخب: {report['markets_total']}\n"
-        f"🔎 بازارهای بررسی‌شده: {report['markets_started']}\n"
-        f"📨 هشدارهای ارسال‌شده: {report['alerts_sent']}\n"
-        f"⚠️ خطاهای بررسی بازار: {report['market_errors']}\n"
-        f"⏭ بازارهای بررسی‌نشده: {not_started}\n"
+
+        f"📊 بازارهای منتخب: "
+        f"{report['markets_total']}\n"
+
+        f"🔎 بازارهای بررسی‌شده: "
+        f"{report['markets_started']}\n"
+
+        f"📨 هشدارهای ارسال‌شده: "
+        f"{report['alerts_sent']}\n"
+
+        f"⚠️ خطاهای بررسی بازار: "
+        f"{report['market_errors']}\n"
+
+        f"⚠️ خطاهای API معاملات: "
+        f"{report['trade_api_errors']}\n"
+
+        f"⏭ بازارهای بررسی‌نشده: "
+        f"{not_started}\n"
+
         f"🕒 زمان ایران: {iran_time()}"
     )
 
     if report["fatal_errors"]:
+
         summary += (
-            "\n\n❌ خطاها:\n"
+            "\n\n❌ خطاهای اصلی:\n"
             + "\n".join(report["fatal_errors"][:5])
+        )
+
+    if report["trade_error_details"]:
+
+        summary += (
+            "\n\n⚠️ جزئیات خطای دریافت معاملات:\n"
+            + "\n".join(
+                report["trade_error_details"][:10]
+            )
         )
 
     try:
@@ -692,12 +906,16 @@ def main():
         )
 
     except Exception as error:
+
         print(
             f"Telegram summary failed: {error}",
             flush=True
         )
 
-    print("Scanner finished", flush=True)
+    print(
+        "Scanner finished",
+        flush=True
+    )
 
 
 if __name__ == "__main__":
