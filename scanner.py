@@ -3,22 +3,27 @@ import json
 import time
 import urllib.request
 import urllib.parse
+import urllib.error
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 # -------------------- Settings --------------------
 
 NOBITEX = "https://apiv2.nobitex.ir"
-RATE_BASE = "https://nerkhara.com/api/v1/latest/"
 STATE_FILE = "state.json"
 
 VOLUME_USD_MIN = 50000
 VOLUME_MULTIPLIER = 4
 TOP_MARKETS = 20
 CANDLE_MINUTES = "5"
+CANDLE_SECONDS = 300
+REQUEST_TIMEOUT = 25
+TRADE_SAMPLE_SIZE = 60
 
-TELEGRAM_TOKEN = os.environ["TELEGRAM_TOKEN"]
-TELEGRAM_CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
+# GitHub Actions must pass these values through the step's env section.
+TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN", "").strip()
+TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+
 IRAN = ZoneInfo("Asia/Tehran")
 
 
@@ -29,23 +34,29 @@ def get_json(url):
         url,
         headers={"User-Agent": "Mozilla/5.0"}
     )
-    with urllib.request.urlopen(request, timeout=25) as response:
+    with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT) as response:
         return json.loads(response.read().decode("utf-8"))
 
 
 def send(message):
+    if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID:
+        raise RuntimeError(
+            "Telegram secrets are missing. Set TELEGRAM_TOKEN and "
+            "TELEGRAM_CHAT_ID in GitHub Actions."
+        )
+
     url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
     payload = urllib.parse.urlencode({
         "chat_id": TELEGRAM_CHAT_ID,
         "text": message
-    }).encode()
+    }).encode("utf-8")
 
     request = urllib.request.Request(url, data=payload)
-    with urllib.request.urlopen(request, timeout=25) as response:
+    with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT) as response:
         result = json.loads(response.read().decode("utf-8"))
 
     if not result.get("ok"):
-        raise RuntimeError("Telegram rejected message")
+        raise RuntimeError(f"Telegram rejected message: {result}")
 
 
 def iran_time():
@@ -55,56 +66,55 @@ def iran_time():
 def load_state():
     try:
         with open(STATE_FILE, "r", encoding="utf-8") as file:
-            return json.load(file)
+            data = json.load(file)
+            return data if isinstance(data, dict) else {}
     except (OSError, json.JSONDecodeError):
         return {}
 
 
 def save_state(state):
-    with open(STATE_FILE, "w", encoding="utf-8") as file:
+    temporary_file = STATE_FILE + ".tmp"
+    with open(temporary_file, "w", encoding="utf-8") as file:
         json.dump(state, file, ensure_ascii=False, indent=2)
+    os.replace(temporary_file, STATE_FILE)
 
 
 def money(value, quote):
     if quote == "RLS":
-        return f"{value / 10:,.0f} تومان"
-    return f"{value:,.2f} تتر"
+        return f"{value / 10:,.0f} طھظˆظ…ط§ظ†"
+    return f"{value:,.2f} طھطھط±"
 
 
 def display_price(value, quote):
     if quote == "RLS":
-        return f"{value / 10:,.0f} تومان"
-    return f"{value:,.6f} تتر"
+        return f"{value / 10:,.0f} طھظˆظ…ط§ظ†"
+    return f"{value:,.6f} طھطھط±"
 
 
 def display_indicator(value, quote):
-    divisor = 10 if quote == "RLS" else 1
-    return value / divisor
-
-
-def bar(buy_pct, sell_pct, width=20):
-    total = buy_pct + sell_pct
-    if total <= 0:
-        return "⬜" * width
-
-    buy_blocks = max(0, min(width, round(width * buy_pct / total)))
-    sell_blocks = width - buy_blocks
-    return "🟩" * buy_blocks + "🟥" * sell_blocks
+    return value / 10 if quote == "RLS" else value
 
 
 def volume_bar(current_turnover, average_turnover, height=8):
-    """Render candle turnover as a vertical bar.
-
-    The full height represents VOLUME_MULTIPLIER times the average turnover.
-    """
     if average_turnover <= 0 or current_turnover < 0:
-        return "\n".join(["⬜"] * height), 0.0
+        return "\n".join(["â¬œ"] * height), 0.0
 
     ratio = current_turnover / average_turnover
-    filled = max(0, min(height, round(height * ratio / VOLUME_MULTIPLIER)))
-    cells = ["🟦" if row < filled else "⬜" for row in range(height)]
-    cells.reverse()  # Filled blocks rise upward from the bottom.
+    filled = max(
+        0,
+        min(height, round(height * ratio / VOLUME_MULTIPLIER))
+    )
+    cells = ["ًںں¦" if row < filled else "â¬œ" for row in range(height)]
+    cells.reverse()
     return "\n".join(cells), ratio
+
+
+def safe_float(value, default=0.0):
+    try:
+        result = float(value)
+        return result if result == result else default
+    except (TypeError, ValueError):
+        return default
 
 
 # -------------------- Indicators --------------------
@@ -165,9 +175,8 @@ def atr(highs, lows, closes, period=14):
 
 def ichimoku_confirmation(highs, lows, closes, index):
     """
-    Evaluate the cloud as it was visible at `index`.
-    Senkou spans plotted at index were calculated 26 candles earlier.
-    No future candle values are used.
+    Evaluate the cloud visible at index without using future candles.
+    Senkou spans visible at index originate 26 candles earlier.
     """
     cloud_source_index = index - 26
     chikou_reference_index = index - 26
@@ -204,7 +213,162 @@ def ichimoku_confirmation(highs, lows, closes, index):
         and tenkan < kijun
         and closes[index] < closes[chikou_reference_index]
     )
+
     return bullish, bearish
+
+
+# -------------------- Market data helpers --------------------
+
+def get_market_stats():
+    data = get_json(NOBITEX + "/market/stats")
+    if data.get("status") != "ok":
+        raise RuntimeError(f"Nobitex market stats unavailable: {data}")
+    return data.get("stats", {})
+
+
+def get_candles(symbol):
+    now = int(time.time())
+    query = urllib.parse.urlencode({
+        "symbol": symbol,
+        "resolution": CANDLE_MINUTES,
+        "to": now,
+        "countback": 120
+    })
+    data = get_json(NOBITEX + "/market/udf/history?" + query)
+
+    if data.get("s") != "ok":
+        return None
+
+    keys = ("t", "o", "h", "l", "c", "v")
+    arrays = [data.get(key, []) for key in keys]
+
+    if not arrays or min(map(len, arrays)) < 80:
+        return None
+
+    count = min(map(len, arrays)) - 1  # Exclude the forming candle.
+    if count < 80:
+        return None
+
+    try:
+        result = {
+            "times": [int(value) for value in arrays[0][:count]],
+            "opens": [float(value) for value in arrays[1][:count]],
+            "highs": [float(value) for value in arrays[2][:count]],
+            "lows": [float(value) for value in arrays[3][:count]],
+            "closes": [float(value) for value in arrays[4][:count]],
+            "volumes": [float(value) for value in arrays[5][:count]],
+        }
+    except (TypeError, ValueError):
+        return None
+
+    return result
+
+
+def get_trade_pressure(symbol):
+    data = get_json(NOBITEX + f"/v2/trades/{symbol}")
+    trades = data.get("trades", [])[:TRADE_SAMPLE_SIZE]
+
+    buy_value = 0.0
+    sell_value = 0.0
+
+    for trade in trades:
+        try:
+            value = float(trade["price"]) * float(trade["volume"])
+            trade_type = str(trade.get("type", "")).lower()
+
+            if trade_type == "buy":
+                buy_value += value
+            elif trade_type == "sell":
+                sell_value += value
+        except (KeyError, TypeError, ValueError):
+            continue
+
+    total = buy_value + sell_value
+    if total <= 0:
+        return None
+
+    return buy_value / total * 100, sell_value / total * 100
+
+
+# -------------------- Message builders --------------------
+
+def build_early_message(coin, quote, close, ratio, turnover,
+                        buy_pct, change, rsi_value, close_position):
+    return (
+        f"ًںں، ط´ع©ط§ط± ظ¾ط§ظ…ظ¾ | ظ‡ط´ط¯ط§ط± ط²ظˆط¯ظ‡ظ†ع¯ط§ظ… {coin}\n\n"
+        f"ًں’° ظ‚غŒظ…طھ ظپط¹ظ„غŒ: {display_price(close, quote)}\n"
+        f"ًں“¦ ط­ط¬ظ… ع©ظ†ط¯ظ„: {ratio:.2f} ط¨ط±ط§ط¨ط± ظ…غŒط§ظ†ع¯غŒظ† غ²غ° ع©ظ†ط¯ظ„ ظ‚ط¨ظ„\n"
+        f"ًں’µ ع¯ط±ط¯ط´ ظ…ط§ظ„غŒ ع©ظ†ط¯ظ„: {money(turnover, quote)}\n"
+        f"ًںں© ظپط´ط§ط± ط®ط±غŒط¯ ط¯ط± ظ†ظ…ظˆظ†ظ‡ غ¶غ° ظ…ط¹ط§ظ…ظ„ظ‡ ط§ط®غŒط±: {buy_pct:.1f}%\n"
+        f"ًں“ˆ طھط؛غŒغŒط± ع©ظ†ط¯ظ„ غµ ط¯ظ‚غŒظ‚ظ‡â€Œط§غŒ: {change:+.2f}%\n"
+        f"âڑ–ï¸ڈ RSI14: {rsi_value:.1f}\n"
+        f"ًں“چ ط¨ط³طھظ‡â€Œط´ط¯ظ† ع©ظ†ط¯ظ„: {close_position * 100:.0f}% ط§ط² ع©ظپ طھط§ ط³ظ‚ظپ\n\n"
+        "ًں”ژ ظ†ط´ط§ظ†ظ‡â€Œظ‡ط§غŒ ط§ظˆظ„غŒظ‡ ط§ظپط²ط§غŒط´ ظپط¹ط§ظ„غŒطھ ظˆ ظپط´ط§ط± ط®ط±غŒط¯ ط¯غŒط¯ظ‡ ط´ط¯ظ‡ط› "
+        "ظ‡ظ†ظˆط² ط³غŒع¯ظ†ط§ظ„ ط®ط±غŒط¯ طھط£غŒغŒط¯ ظ†ط´ط¯ظ‡ ط§ط³طھ.\n"
+        "âڈ³ ظ…ظ†طھط¸ط± طھط£غŒغŒط¯ ع©ظ†ط¯ظ„ ط¨ط¹ط¯غŒ ظˆ ظپغŒظ„طھط±ظ‡ط§غŒ ط§طµظ„غŒ ط¨ظ…ط§ظ†.\n"
+        "âڑ ï¸ڈ ط§غŒظ† ظ‡ط´ط¯ط§ط± ط§ط­طھظ…ط§ظ„ ط­ط±ع©طھ ط±ط§ ظ†ط´ط§ظ† ظ…غŒâ€Œط¯ظ‡ط¯طŒ ظ†ظ‡ ظ¾غŒط´â€Œط¨غŒظ†غŒ ظ‚ط·ط¹غŒ "
+        "ظ¾ط§ظ…ظ¾ غŒط§ ط¯ط³طھظˆط± ط®ط±غŒط¯.\n"
+        "âڑ ï¸ڈ ظپط´ط§ط± ط®ط±غŒط¯ ط§ط² ظ†ظ…ظˆظ†ظ‡ ظ…ط­ط¯ظˆط¯ ظ…ط¹ط§ظ…ظ„ط§طھ ط§ط®غŒط± ط§ط³طھطŒ ظ†ظ‡ ع©ظ„ ظ…ط¹ط§ظ…ظ„ط§طھ "
+        "ظ‡ظ…ط§ظ† ع©ظ†ط¯ظ„.\n"
+        f"ًں•’ ط²ظ…ط§ظ† ط§غŒط±ط§ظ†: {iran_time()}"
+    )
+
+
+def build_signal_message(coin, quote, direction, entry, setup_change,
+                         ema9_value, ema21_value, rsi_value, current_turnover,
+                         average_turnover, minimum_turnover, buy_pct,
+                         sell_pct, flow_location, close_position,
+                         distance_atr, atr_value):
+    if direction == "buy":
+        signal = "ًںں¢ ط®ط±غŒط¯ط› طھظ…ط§ظ… غ· ظپغŒظ„طھط± طھط£غŒغŒط¯ ط´ط¯ظ†ط¯"
+        stop = entry - 1.5 * atr_value
+        target1 = entry + 1.5 * atr_value
+        target2 = entry + 3.0 * atr_value
+        target3 = entry + 4.5 * atr_value
+    else:
+        signal = "ًں”´ ظپط±ظˆط´ط› طھظ…ط§ظ… غ· ظپغŒظ„طھط± طھط£غŒغŒط¯ ط´ط¯ظ†ط¯"
+        stop = entry + 1.5 * atr_value
+        target1 = entry - 1.5 * atr_value
+        target2 = entry - 3.0 * atr_value
+        target3 = entry - 4.5 * atr_value
+
+    stop_pct = (stop - entry) / entry * 100
+    target1_pct = (target1 - entry) / entry * 100
+    target2_pct = (target2 - entry) / entry * 100
+    target3_pct = (target3 - entry) / entry * 100
+
+    chart, ratio = volume_bar(current_turnover, average_turnover)
+
+    return (
+        f"ًںڑ¨ ط³غŒع¯ظ†ط§ظ„ ظ†ظ‡ط§غŒغŒ ظ†ظˆط¨غŒطھع©ط³ | {coin}\n\n"
+        f"ًں“Œ ظ†طھغŒط¬ظ‡: {signal}\n"
+        f"ًں’° ظ‚غŒظ…طھ ظ…ط±ط¬ط¹ ظˆط±ظˆط¯: {display_price(entry, quote)}\n"
+        f"ًں“ٹ طھط؛غŒغŒط± ع©ظ†ط¯ظ„ ط³غŒع¯ظ†ط§ظ„: {setup_change:+.2f}%\n"
+        f"ًں“ˆ EMA9: {display_indicator(ema9_value, quote):,.4f} | "
+        f"EMA21: {display_indicator(ema21_value, quote):,.4f}\n"
+        f"âڑ–ï¸ڈ RSI14: {rsi_value:.1f}\n"
+        "âکپï¸ڈ ط§غŒع†غŒظ…ظˆع©ظˆ: طھط£غŒغŒط¯ ط´ط¯\n"
+        "ًں“¦ ظ†ظ…ظˆط¯ط§ط± ط¹ظ…ظˆط¯غŒ ط­ط¬ظ… ع©ظ†ط¯ظ„:\n"
+        f"{chart}\n"
+        f"âڑھ ظ…غŒط§ظ†ع¯غŒظ† ع¯ط±ط¯ط´ ظ…ط§ظ„غŒ غ²غ° ع©ظ†ط¯ظ„ ظ‚ط¨ظ„: "
+        f"{money(average_turnover, quote)}\n"
+        f"ًں”µ ع¯ط±ط¯ط´ ظ…ط§ظ„غŒ ع©ظ†ط¯ظ„ ط³غŒع¯ظ†ط§ظ„: {money(current_turnover, quote)}\n"
+        f"ًںڑ¨ ط¢ط³طھط§ظ†ظ‡ ط­ط¬ظ… ظ…ط´ع©ظˆع©: "
+        f"{money(max(minimum_turnover, VOLUME_MULTIPLIER * average_turnover), quote)}\n"
+        f"ًں“ˆ ط­ط¬ظ…: {ratio:.2f} ط¨ط±ط§ط¨ط± ظ…غŒط§ظ†ع¯غŒظ†\n"
+        f"ًں“ٹ ظ‚ط¯ط±طھ ط®ط±غŒط¯: {buy_pct:.1f}% | ظ‚ط¯ط±طھ ظپط±ظˆط´: {sell_pct:.1f}%\n"
+        f"{flow_location}\n"
+        f"ًں“چ ط¬ط§غŒع¯ط§ظ‡ ط¨ط³طھظ‡â€Œط´ط¯ظ† ع©ظ†ط¯ظ„: {close_position * 100:.0f}% ط§ط² ع©ظپ طھط§ ط³ظ‚ظپ\n"
+        "ًں•¯ï¸ڈ ع©ظ†ط¯ظ„ ط¨ط¹ط¯غŒ: طھط£غŒغŒط¯ ط´ط¯\n"
+        f"ًں“ڈ ظپط§طµظ„ظ‡ ط§ط² EMA9: {distance_atr:.2f} ATR\n\n"
+        f"ًںژ¯ ط­ط¯ ط³ظˆط¯ ط§ظˆظ„: {display_price(target1, quote)} ({target1_pct:+.2f}%)\n"
+        f"ًںژ¯ ط­ط¯ ط³ظˆط¯ ط¯ظˆظ…: {display_price(target2, quote)} ({target2_pct:+.2f}%)\n"
+        f"ًںژ¯ ط­ط¯ ط³ظˆط¯ ط³ظˆظ…: {display_price(target3, quote)} ({target3_pct:+.2f}%)\n"
+        f"ًں›‘ ط­ط¯ ط¶ط±ط±: {display_price(stop, quote)} ({stop_pct:+.2f}%)\n\n"
+        "âڑ ï¸ڈ ظ‡ط´ط¯ط§ط± طھط­ظ„غŒظ„غŒ ط§ط³طھط› طھط¶ظ…غŒظ† ط³ظˆط¯ غŒط§ ط¯ط³طھظˆط± ظ…ط¹ط§ظ…ظ„ظ‡ ظ†غŒط³طھ.\n"
+        "âڑ ï¸ڈ ظ‚ط¯ط±طھ ط®ط±غŒط¯ظˆظپط±ظˆط´ ط§ط² ظ†ظ…ظˆظ†ظ‡ ظ…ط­ط¯ظˆط¯ غ¶غ° ظ…ط¹ط§ظ…ظ„ظ‡ ط§ط®غŒط± ظ…ط­ط§ط³ط¨ظ‡ ط´ط¯ظ‡ ط§ط³طھ.\n"
+        f"ًں•’ ط²ظ…ط§ظ† ط§غŒط±ط§ظ†: {iran_time()}"
+    )
 
 
 # -------------------- Crypto scanner --------------------
@@ -212,16 +376,13 @@ def ichimoku_confirmation(highs, lows, closes, index):
 def scan_crypto(state):
     print("Starting strict Nobitex crypto scan")
 
-    stats_data = get_json(NOBITEX + "/market/stats")
-    if stats_data.get("status") != "ok":
-        raise RuntimeError("Nobitex market stats unavailable")
-
-    markets = stats_data.get("stats", {})
+    markets = get_market_stats()
     usdt_market = markets.get("usdt-rls")
+
     if not usdt_market:
         raise RuntimeError("USDT/RLS price not found")
 
-    usdt_price = float(usdt_market.get("latest", 0))
+    usdt_price = safe_float(usdt_market.get("latest"))
     if usdt_price <= 0:
         raise RuntimeError("Invalid USDT price")
 
@@ -229,61 +390,43 @@ def scan_crypto(state):
     for pair, item in markets.items():
         if not (pair.endswith("-rls") or pair.endswith("-usdt")):
             continue
-        try:
-            turnover = float(item.get("volumeDst", 0))
-            latest = float(item.get("latest", 0))
-            if turnover > 0 and latest > 0:
-                candidates.append((turnover, pair))
-        except (TypeError, ValueError):
-            continue
+
+        turnover = safe_float(item.get("volumeDst"))
+        latest = safe_float(item.get("latest"))
+
+        if turnover > 0 and latest > 0:
+            candidates.append((turnover, pair))
 
     candidates.sort(reverse=True)
     candidates = candidates[:TOP_MARKETS]
     print(f"Checking top {len(candidates)} markets")
 
     for _, pair in candidates:
-        coin, quote = pair.split("-")
-        coin = coin.upper()
-        quote = quote.upper()
-        symbol = coin + ("IRT" if quote == "RLS" else "USDT")
-
         try:
-            now = int(time.time())
-            query = urllib.parse.urlencode({
-                "symbol": symbol,
-                "resolution": CANDLE_MINUTES,
-                "to": now,
-                "countback": 120
-            })
-            candles = get_json(
-                NOBITEX + "/market/udf/history?" + query
-            )
-            if candles.get("s") != "ok":
+            coin, quote = pair.split("-")
+            coin = coin.upper()
+            quote = quote.upper()
+            symbol = coin + ("IRT" if quote == "RLS" else "USDT")
+
+            candle_data = get_candles(symbol)
+            if candle_data is None:
+                print(f"Not enough candle data: {symbol}")
                 continue
 
-            arrays = [
-                candles.get(key, [])
-                for key in ("t", "o", "h", "l", "c", "v")
-            ]
-            if min(map(len, arrays)) < 80:
-                continue
+            times = candle_data["times"]
+            opens = candle_data["opens"]
+            highs = candle_data["highs"]
+            lows = candle_data["lows"]
+            closes = candle_data["closes"]
+            volumes = candle_data["volumes"]
 
-            # Ignore the currently forming candle.
-            count = min(map(len, arrays)) - 1
-            times = [int(value) for value in arrays[0][:count]]
-            opens = [float(value) for value in arrays[1][:count]]
-            highs = [float(value) for value in arrays[2][:count]]
-            lows = [float(value) for value in arrays[3][:count]]
-            closes = [float(value) for value in arrays[4][:count]]
-            volumes = [float(value) for value in arrays[5][:count]]
-
-            # The signal setup candle must be followed by the next 5-minute
-            # completed candle. The latest completed candle is confirmation.
             confirm_i = len(closes) - 1
             signal_i = confirm_i - 1
+
             if signal_i < 78:
                 continue
-            if times[confirm_i] - times[signal_i] != 300:
+            if times[confirm_i] - times[signal_i] != CANDLE_SECONDS:
+                print(f"Non-consecutive candles: {symbol}")
                 continue
 
             setup_highs = highs[:signal_i + 1]
@@ -300,78 +443,57 @@ def scan_crypto(state):
                 continue
 
             setup_change = (setup_close - setup_open) / setup_open * 100
-
-            # Candle close location is a proxy for price position, not the
-            # exact execution price of each individual buy/sell trade.
-            setup_range = setup_highs[signal_i] - setup_lows[signal_i]
+            setup_range = highs[signal_i] - lows[signal_i]
             close_position = (
-                (setup_close - setup_lows[signal_i]) / setup_range
+                (setup_close - lows[signal_i]) / setup_range
                 if setup_range > 0 else 0.5
             )
 
-            ema9 = ema(setup_closes, 9)
-            ema21 = ema(setup_closes, 21)
-            rsi14 = rsi(setup_closes, 14)
-            atr14 = atr(setup_highs, setup_lows, setup_closes, 14)
+            ema9_value = ema(setup_closes, 9)
+            ema21_value = ema(setup_closes, 21)
+            rsi_value = rsi(setup_closes, 14)
+            atr_value = atr(setup_highs, setup_lows, setup_closes, 14)
 
-            if any(value is None for value in (ema9, ema21, rsi14, atr14)):
+            if any(value is None for value in (
+                ema9_value, ema21_value, rsi_value, atr_value
+            )):
                 continue
-            if atr14 <= 0:
+            if atr_value <= 0:
                 continue
 
-            # Abnormal turnover on the setup candle versus the prior 20
-            # completed candles only.
             prior_turnovers = [
-                setup_volumes[i] * setup_closes[i]
-                for i in range(max(0, signal_i - 20), signal_i)
+                setup_volumes[index] * setup_closes[index]
+                for index in range(max(0, signal_i - 20), signal_i)
             ]
             average_turnover = (
                 sum(prior_turnovers) / len(prior_turnovers)
-                if prior_turnovers else 0
+                if prior_turnovers else 0.0
             )
             current_turnover = setup_volumes[signal_i] * setup_close
+
             minimum_turnover = (
                 VOLUME_USD_MIN * usdt_price
                 if quote == "RLS" else VOLUME_USD_MIN
             )
+
             suspicious_volume = (
                 average_turnover > 0
                 and current_turnover >= minimum_turnover
                 and current_turnover >= VOLUME_MULTIPLIER * average_turnover
             )
 
-            # Buy/sell pressure is based on the API's limited recent-trades
-            # sample, not the complete volume of the setup candle.
-            trade_data = get_json(NOBITEX + f"/v2/trades/{symbol}")
-            trades = trade_data.get("trades", [])[:60]
-            buy_value = 0.0
-            sell_value = 0.0
-
-            for trade in trades:
-                try:
-                    value = float(trade["price"]) * float(trade["volume"])
-                    trade_type = str(trade.get("type", "")).lower()
-                    if trade_type == "buy":
-                        buy_value += value
-                    elif trade_type == "sell":
-                        sell_value += value
-                except (KeyError, TypeError, ValueError):
-                    continue
-
-            total_trade_value = buy_value + sell_value
-            if total_trade_value <= 0:
+            pressure = get_trade_pressure(symbol)
+            if pressure is None:
+                print(f"No usable trade sample: {symbol}")
                 continue
 
-            buy_pct = buy_value / total_trade_value * 100
-            sell_pct = sell_value / total_trade_value * 100
+            buy_pct, sell_pct = pressure
 
             # -------------------- Early pre-pump watch --------------------
-            # This is an early WATCH, not a buy signal. It evaluates the
-            # latest completed candle before waiting for the strict next-candle
-            # confirmation used by the main signal below.
+
             early_prior_turnovers = [
-                volumes[i] * closes[i]
-                for i in range(max(0, confirm_i - 20), confirm_i)
+                volumes[index] * closes[index]
+                for index in range(max(0, confirm_i - 20), confirm_i)
             ]
             early_average_turnover = (
                 sum(early_prior_turnovers) / len(early_prior_turnovers)
@@ -393,13 +515,10 @@ def scan_crypto(state):
             )
             early_ema9 = ema(closes[:confirm_i + 1], 9)
             early_rsi = rsi(closes[:confirm_i + 1], 14)
-            early_minimum_turnover = minimum_turnover
 
-            # A modest volume surge, positive buy pressure, price holding
-            # near the top of its candle, and no already-extended price move.
             early_volume_ok = (
                 early_average_turnover > 0
-                and early_turnover >= early_minimum_turnover
+                and early_turnover >= minimum_turnover
                 and early_ratio >= 2.0
             )
             early_momentum_ok = (
@@ -411,47 +530,42 @@ def scan_crypto(state):
                 early_close_position >= 0.65
                 and early_ema9 is not None
                 and confirm_close >= early_ema9
-                and abs(confirm_close - early_ema9) / atr14 <= 0.8
+                and abs(confirm_close - early_ema9) / atr_value <= 0.8
             )
             early_buy_pressure_ok = buy_pct >= 60
 
-            if all((early_volume_ok, early_momentum_ok,
-                    early_price_ok, early_buy_pressure_ok)):
+            if all((
+                early_volume_ok,
+                early_momentum_ok,
+                early_price_ok,
+                early_buy_pressure_ok
+            )):
                 early_state_key = f"last_prepump_watch_{symbol}"
                 early_candle_time = times[confirm_i]
+
                 if state.get(early_state_key) != early_candle_time:
-                    early_message = (
-                        f"🟡 شکار پامپ | هشدار زودهنگام {coin}\n\n"
-                        f"💰 قیمت فعلی: {display_price(confirm_close, quote)}\n"
-                        f"📦 حجم کندل: {early_ratio:.2f} برابر میانگین ۲۰ کندل قبل\n"
-                        f"💵 گردش مالی کندل: {money(early_turnover, quote)}\n"
-                        f"🟩 فشار خرید در نمونه ۶۰ معامله اخیر: {buy_pct:.1f}%\n"
-                        f"📈 تغییر کندل ۵ دقیقه‌ای: {early_change:+.2f}%\n"
-                        f"⚖️ RSI14: {early_rsi:.1f}\n"
-                        f"📍 بسته‌شدن کندل: {early_close_position * 100:.0f}% از کف تا سقف\n\n"
-                        "🔎 نشانه‌های اولیه افزایش فعالیت و فشار خرید دیده شده؛ هنوز سیگنال خرید تأیید نشده است.\n"
-                        "⏳ منتظر تأیید کندل بعدی و فیلترهای اصلی بمان.\n"
-                        "⚠️ این هشدار احتمال حرکت را نشان می‌دهد، نه پیش‌بینی قطعی پامپ یا دستور خرید.\n"
-                        "⚠️ فشار خرید از نمونه محدود معاملات اخیر است، نه کل معاملات همان کندل.\n"
-                        f"🕒 زمان ایران: {iran_time()}"
+                    early_message = build_early_message(
+                        coin, quote, confirm_close, early_ratio,
+                        early_turnover, buy_pct, early_change,
+                        early_rsi, early_close_position
                     )
                     send(early_message)
                     state[early_state_key] = early_candle_time
+                    save_state(state)
                     print(f"Early pre-pump watch sent: {symbol}")
                     time.sleep(1.1)
 
-            # 1) EMA trend and 2) RSI/momentum.
-            buy_trend = ema9 > ema21 and setup_close > ema9
-            sell_trend = ema9 < ema21 and setup_close < ema9
+            # -------------------- Strict signal filters --------------------
 
-            buy_momentum = 50 <= rsi14 <= 70 and setup_change > 0
-            sell_momentum = 30 <= rsi14 <= 50 and setup_change < 0
+            buy_trend = ema9_value > ema21_value and setup_close > ema9_value
+            sell_trend = ema9_value < ema21_value and setup_close < ema9_value
 
-            # 3) Abnormal candle turnover and 4) minimum trade pressure.
+            buy_momentum = 50 <= rsi_value <= 70 and setup_change > 0
+            sell_momentum = 30 <= rsi_value <= 50 and setup_change < 0
+
             buy_flow = suspicious_volume and buy_pct >= 65
             sell_flow = suspicious_volume and sell_pct >= 65
 
-            # 5) Next completed 5-minute candle must confirm direction.
             buy_next_candle = (
                 confirm_close > confirm_open
                 and confirm_close > setup_close
@@ -461,17 +575,16 @@ def scan_crypto(state):
                 and confirm_close < setup_close
             )
 
-            # 6) Do not chase price when it is more than half an ATR
-            # away from the setup EMA9.
-            distance_atr = abs(confirm_close - ema9) / atr14
+            distance_atr = abs(confirm_close - ema9_value) / atr_value
             price_not_extended = distance_atr <= 0.5
 
-            # 7) Ichimoku cloud confirmation, calculated without look-ahead.
             ichi = ichimoku_confirmation(
                 setup_highs, setup_lows, setup_closes, signal_i
             )
             if ichi is None:
+                print(f"Ichimoku data insufficient: {symbol}")
                 continue
+
             ichi_buy, ichi_sell = ichi
 
             buy_all = all((
@@ -491,98 +604,81 @@ def scan_crypto(state):
                 ichi_sell
             ))
 
-            # Absolutely no Telegram message unless every filter passes.
             if not buy_all and not sell_all:
                 print(
-                    f"No alert: {symbol} | "
-                    f"buy={buy_all} sell={sell_all} "
-                    f"volume={suspicious_volume} "
-                    f"buy_pct={buy_pct:.1f} sell_pct={sell_pct:.1f} "
-                    f"distance_atr={distance_atr:.2f}"
+                    f"No alert: {symbol} | buy={buy_all} sell={sell_all} "
+                    f"volume={suspicious_volume} buy_pct={buy_pct:.1f} "
+                    f"sell_pct={sell_pct:.1f} distance_atr={distance_atr:.2f}"
                 )
                 continue
 
             if buy_all and not sell_all:
                 direction = "buy"
-                signal = "🟢 خرید؛ تمام ۷ فیلتر تأیید شدند"
                 if close_position <= 0.33:
-                    flow_location = "🟢 فشار خرید غالب؛ بسته‌شدن قیمت در یک‌سوم پایینی کندل (احتمال خرید نزدیک کف)"
+                    flow_location = (
+                        "ًںں¢ ظپط´ط§ط± ط®ط±غŒط¯ ط؛ط§ظ„ط¨ط› ط¨ط³طھظ‡â€Œط´ط¯ظ† ظ‚غŒظ…طھ ط¯ط± غŒع©â€Œط³ظˆظ… "
+                        "ظ¾ط§غŒغŒظ†غŒ ع©ظ†ط¯ظ„ (ط§ط­طھظ…ط§ظ„ ط®ط±غŒط¯ ظ†ط²ط¯غŒع© ع©ظپ)"
+                    )
                 else:
-                    flow_location = "🟢 فشار خرید غالب؛ اما خرید نزدیک کف از جایگاه کندل تأیید نشد"
+                    flow_location = (
+                        "ًںں¢ ظپط´ط§ط± ط®ط±غŒط¯ ط؛ط§ظ„ط¨ط› ط§ظ…ط§ ط®ط±غŒط¯ ظ†ط²ط¯غŒع© ع©ظپ ط§ط² "
+                        "ط¬ط§غŒع¯ط§ظ‡ ع©ظ†ط¯ظ„ طھط£غŒغŒط¯ ظ†ط´ط¯"
+                    )
             elif sell_all and not buy_all:
                 direction = "sell"
-                signal = "🔴 فروش؛ تمام ۷ فیلتر تأیید شدند"
                 if close_position >= 0.67:
-                    flow_location = "🔴 فشار فروش غالب؛ بسته‌شدن قیمت در یک‌سوم بالایی کندل (احتمال فروش نزدیک سقف)"
+                    flow_location = (
+                        "ًں”´ ظپط´ط§ط± ظپط±ظˆط´ ط؛ط§ظ„ط¨ط› ط¨ط³طھظ‡â€Œط´ط¯ظ† ظ‚غŒظ…طھ ط¯ط± غŒع©â€Œط³ظˆظ… "
+                        "ط¨ط§ظ„ط§غŒغŒ ع©ظ†ط¯ظ„ (ط§ط­طھظ…ط§ظ„ ظپط±ظˆط´ ظ†ط²ط¯غŒع© ط³ظ‚ظپ)"
+                    )
                 else:
-                    flow_location = "🔴 فشار فروش غالب؛ اما فروش نزدیک سقف از جایگاه کندل تأیید نشد"
+                    flow_location = (
+                        "ًں”´ ظپط´ط§ط± ظپط±ظˆط´ ط؛ط§ظ„ط¨ط› ط§ظ…ط§ ظپط±ظˆط´ ظ†ط²ط¯غŒع© ط³ظ‚ظپ ط§ط² "
+                        "ط¬ط§غŒع¯ط§ظ‡ ع©ظ†ط¯ظ„ طھط£غŒغŒط¯ ظ†ط´ط¯"
+                    )
             else:
-                # Conflicting full confirmations are rejected.
                 print(f"No alert: conflicting directions for {symbol}")
                 continue
 
-            # Reference levels use ATR from the setup candle and the
-            # confirmed candle close as the reference entry.
-            entry = confirm_close
-            if direction == "buy":
-                stop = entry - 1.5 * atr14
-                target1 = entry + 1.5 * atr14
-                target2 = entry + 3.0 * atr14
-                target3 = entry + 4.5 * atr14
-            else:
-                stop = entry + 1.5 * atr14
-                target1 = entry - 1.5 * atr14
-                target2 = entry - 3.0 * atr14
-                target3 = entry - 4.5 * atr14
-
-            stop_pct = (stop - entry) / entry * 100
-            target1_pct = (target1 - entry) / entry * 100
-            target2_pct = (target2 - entry) / entry * 100
-            target3_pct = (target3 - entry) / entry * 100
-
-            # Do not resend the same confirmed candle signal on repeated runs.
             alert_state_key = f"last_strict_alert_{symbol}"
             confirmed_candle_time = times[confirm_i]
+
             if state.get(alert_state_key) == confirmed_candle_time:
                 print(f"Duplicate alert skipped: {symbol}")
                 continue
 
-            message = (
-                f"🚨 سیگنال نهایی نوبیتکس | {coin}\n\n"
-                f"📌 نتیجه: {signal}\n"
-                f"💰 قیمت مرجع ورود: {display_price(entry, quote)}\n"
-                f"📊 تغییر کندل سیگنال: {setup_change:+.2f}%\n"
-                f"📈 EMA9: {display_indicator(ema9, quote):,.4f} | "
-                f"EMA21: {display_indicator(ema21, quote):,.4f}\n"
-                f"⚖️ RSI14: {rsi14:.1f}\n"
-                f"☁️ ایچیموکو: تأیید شد\n"
-                f"📦 نمودار عمودی حجم کندل (هرچه بلندتر، حجم بیشتر):\n"
-                f"{volume_bar(current_turnover, average_turnover)[0]}\n"
-                f"⚪ حجم معمولی؛ میانگین ۲۰ کندل قبل: {money(average_turnover, quote)}\n"
-                f"🔵 حجم کندل سیگنال: {money(current_turnover, quote)}\n"
-                f"🚨 آستانه حجم مشکوک: {money(max(minimum_turnover, VOLUME_MULTIPLIER * average_turnover), quote)}\n"
-                f"📈 حجم: {current_turnover / average_turnover:.2f} برابر میانگین\n"
-                f"📊 قدرت خرید: {buy_pct:.1f}% | قدرت فروش: {sell_pct:.1f}%\n"
-                f"{flow_location}\n"
-                f"📍 جایگاه بسته‌شدن کندل: {close_position * 100:.0f}% از کف تا سقف\n"
-                f"🕯️ کندل بعدی: تأیید شد\n"
-                f"📏 فاصله از EMA9: {distance_atr:.2f} ATR\n\n"
-                f"🎯 حد سود اول: {display_price(target1, quote)} ({target1_pct:+.2f}%)\n"
-                f"🎯 حد سود دوم: {display_price(target2, quote)} ({target2_pct:+.2f}%)\n"
-                f"🎯 حد سود سوم: {display_price(target3, quote)} ({target3_pct:+.2f}%)\n"
-                f"🛑 حد ضرر: {display_price(stop, quote)} ({stop_pct:+.2f}%)\n\n"
-                "⚠️ هشدار تحلیلی است؛ تضمین سود یا دستور معامله نیست.\n"
-                "⚠️ قدرت خریدوفروش از نمونه محدود ۶۰ معامله اخیر محاسبه شده است.\n"
-                f"🕒 زمان ایران: {iran_time()}"
+            message = build_signal_message(
+                coin=coin,
+                quote=quote,
+                direction=direction,
+                entry=confirm_close,
+                setup_change=setup_change,
+                ema9_value=ema9_value,
+                ema21_value=ema21_value,
+                rsi_value=rsi_value,
+                current_turnover=current_turnover,
+                average_turnover=average_turnover,
+                minimum_turnover=minimum_turnover,
+                buy_pct=buy_pct,
+                sell_pct=sell_pct,
+                flow_location=flow_location,
+                close_position=close_position,
+                distance_atr=distance_atr,
+                atr_value=atr_value
             )
 
             send(message)
             state[alert_state_key] = confirmed_candle_time
+            save_state(state)
             print(f"Strict confirmed alert sent: {symbol} ({direction})")
             time.sleep(1.1)
 
+        except urllib.error.HTTPError as error:
+            detail = error.read().decode("utf-8", errors="replace")
+            print(f"HTTP error for {symbol}: {error.code} {detail[:300]}")
+            continue
         except Exception as error:
-            print(f"Market {symbol} failed: {error}")
+            print(f"Market {symbol} failed: {type(error).__name__}: {error}")
             continue
 
     print("Strict Nobitex crypto scan finished")
@@ -592,15 +688,24 @@ def scan_crypto(state):
 
 def main():
     print("Strict scanner started")
+
+    if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID:
+        raise RuntimeError(
+            "Missing TELEGRAM_TOKEN or TELEGRAM_CHAT_ID. "
+            "Add both GitHub repository secrets and pass them to the "
+            "Run scanner workflow step."
+        )
+
     state = load_state()
 
     try:
         scan_crypto(state)
     except Exception as error:
-        print(f"Nobitex crypto scan failed: {error}")
+        print(f"Nobitex crypto scan failed: {type(error).__name__}: {error}")
+        raise
+    finally:
+        save_state(state)
 
-    # Macro notifications are intentionally disabled.
-    save_state(state)
     print("Strict scanner finished")
 
 
