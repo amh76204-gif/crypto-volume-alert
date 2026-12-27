@@ -2049,7 +2049,7 @@ def make_combined_message(
             "(کمتر از ۵ معامله معتبر یا پاسخ نامعتبر API)"
         ])
 
-        if suspicious_msgs:
+    if suspicious_msgs:
         lines.extend(["", "⚠️ هشدار حجم مشکوک"])
 
         for item in suspicious_msgs:
