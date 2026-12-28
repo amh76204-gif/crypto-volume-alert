@@ -1356,7 +1356,7 @@ def make_combined_message(
     tehran_tz = timezone(timedelta(hours=3, minutes=30))
     report_time = datetime.now(tehran_tz)
     lines = [
-        f"\u200e📅 {report_time.strftime('%Y-%m-%d')}  |  🕒 {report_time.strftime('%H:%M:%S')} (تهران)",  # LRM برای حفظ جهت چپ‌به‌راست خط تاریخ و ساعت در تلگرام
+        f"📅 {report_time.strftime('%Y-%m-%d')}  |  🕒 {report_time.strftime('%H:%M:%S')}",
         "",
         f"🪙 {market['name']}/USDT",
         f"💰 قیمت: {fmt_price(price)}",
