@@ -38,8 +38,8 @@ SWING_LOOKBACK = 80
 SWING_MIN_DISTANCE_PCT = 0.5
 
 PIVOT_LOOKBACK = 60
-PIVOT_LEFT = 2
-PIVOT_RIGHT = 2
+PIVOT_LEFT = 5
+PIVOT_RIGHT = 5
 LEVEL_MERGE_PERCENT = 0.15
 PIVOT_ALERT_DISTANCE_PCT = 0.3  # هشدار وقتی قیمت حداکثر ۰.۳٪ با سطح فاصله دارد
 PIVOT_ALERT_GAP = 1800  # فاصله حداقل بین هشدارهای تکراری هر سمت (ثانیه)
@@ -224,7 +224,7 @@ def format_swing_levels(levels, price, direction):
 
     lines = [f"🛑 حد ضرر: {fmt_price(stop)}"]
     for index, (target, target_price, target_percent) in enumerate(valid_targets[:3], 1):
-        line = f"🎯 هدف {index}: {fmt_price(target_price)} ({abs(target_percent):.2f}٪{'-' if target_percent < 0 else '+' if target_percent > 0 else ''})"
+        line = f"🎯 هدف {index}: {fmt_price(target_price)} ({abs(target_percent):.2f}{'-' if target_percent < 0 else '+' if target_percent > 0 else ''}٪)"
         if target.get("position_pct") is not None:
             line += f" — {target['position_pct']}٪"
         lines.append(line)
@@ -1180,60 +1180,66 @@ def detect_suspicious_volume(candles, pressure, ratio):
 # ==========================================
 
 def find_pivot_levels(candles):
+    """Find structurally meaningful swing highs/lows in closed spot candles."""
     supports = []
     resistances = []
 
-    if len(candles) < 10:
+    if len(candles) < PIVOT_LEFT + PIVOT_RIGHT + 10:
         return supports, resistances
 
     start = max(PIVOT_LEFT, len(candles) - PIVOT_LOOKBACK)
     end = len(candles) - PIVOT_RIGHT
+    ranges = [max(0.0, c["high"] - c["low"]) for c in candles[max(0, start-20):end]]
+    typical_range = sorted(ranges)[len(ranges)//2] if ranges else 0.0
+    if typical_range <= 0:
+        return supports, resistances
 
     for i in range(start, end):
         c = candles[i]
         left = candles[i - PIVOT_LEFT:i]
         right = candles[i + 1:i + PIVOT_RIGHT + 1]
+        neighbours = left + right
 
-        if all(c["low"] <= x["low"] for x in left + right):
+        # Ignore tiny local wiggles: the pivot must produce a material reversal
+        # relative to the typical range of the same candle series.
+        if (all(c["low"] <= x["low"] for x in neighbours)
+                and min(max(x["high"] for x in left), max(x["high"] for x in right)) - c["low"] >= typical_range * 1.5):
             supports.append(c["low"])
 
-        if all(c["high"] >= x["high"] for x in left + right):
+        if (all(c["high"] >= x["high"] for x in neighbours)
+                and c["high"] - max(min(x["low"] for x in left), min(x["low"] for x in right)) >= typical_range * 1.5):
             resistances.append(c["high"])
 
     return supports, resistances
 
 
-def merge_nearby_levels(levels):
+def merge_nearby_levels(levels, tolerance):
     if not levels:
         return []
 
     levels = sorted(levels)
-    res = []
-
-    for p in levels:
-        if not res:
-            res.append({"price": p, "count": 1})
+    clusters = []
+    for value in levels:
+        if not clusters or abs(value - clusters[-1]["price"]) > tolerance:
+            clusters.append({"price": value, "count": 1})
             continue
+        cluster = clusters[-1]
+        cluster["price"] = (cluster["price"] * cluster["count"] + value) / (cluster["count"] + 1)
+        cluster["count"] += 1
 
-        prev = res[-1]["price"]
-
-        if abs(percent_change(prev, p)) <= LEVEL_MERGE_PERCENT:
-            cnt = res[-1]["count"] + 1
-            res[-1]["price"] = (
-                res[-1]["price"] * (cnt - 1) + p
-            ) / cnt
-            res[-1]["count"] = cnt
-        else:
-            res.append({"price": p, "count": 1})
-
-    return res
+    # A level is important only after repeated independent swing confirmations.
+    return [cluster for cluster in clusters if cluster["count"] >= 2]
 
 
 def get_levels(candles, price):
     supports, resistances = find_pivot_levels(candles)
+    recent = candles[-min(len(candles), PIVOT_LOOKBACK):]
+    ranges = sorted(max(0.0, c["high"] - c["low"]) for c in recent)
+    typical_range = ranges[len(ranges)//2] if ranges else 0.0
+    merge_tolerance = typical_range * 0.75
 
-    supports = merge_nearby_levels(supports)
-    resistances = merge_nearby_levels(resistances)
+    supports = merge_nearby_levels(supports, merge_tolerance)
+    resistances = merge_nearby_levels(resistances, merge_tolerance)
 
     sp = sorted(
         [x["price"] for x in supports if x["price"] < price],
@@ -1360,7 +1366,7 @@ def make_combined_message(
         "",
         f"🪙 {market['name']}/USDT",
         f"💰 قیمت: {fmt_price(price)}",
-        f"📊 تغییر روزانه: {abs(market['day_change']):.2f}٪{'-' if market['day_change'] < 0 else '+' if market['day_change'] > 0 else ''}",
+        f"📊 تغییر روزانه: {abs(market['day_change']):.2f}{'-' if market['day_change'] < 0 else '+' if market['day_change'] > 0 else ''}٪",
         f"📈 نسبت حجم معاملات: {ratio:.2f} برابر" if ratio >= 0.01 else "📈 نسبت حجم معاملات: —"
     ]
 
@@ -1370,14 +1376,14 @@ def make_combined_message(
         lines.extend(["", "🟢 SUPPORT | حمایت"])
         for i, value in enumerate(levels["supports"], 1):
             distance_pct = percent_change(price, value)
-            signed_pct = f"{abs(distance_pct):.2f}٪{'-' if distance_pct < 0 else '+' if distance_pct > 0 else ''}"
+            signed_pct = f"{abs(distance_pct):.2f}{'-' if distance_pct < 0 else '+' if distance_pct > 0 else ''}٪"
             lines.append(f"S{i} ━ {fmt_price(value)} USDT  ({signed_pct})")
 
     if levels["resistances"]:
         lines.extend(["", "🔴 RESISTANCE | مقاومت"])
         for i, value in enumerate(levels["resistances"], 1):
             distance_pct = percent_change(price, value)
-            signed_pct = f"{abs(distance_pct):.2f}٪{'-' if distance_pct < 0 else '+' if distance_pct > 0 else ''}"
+            signed_pct = f"{abs(distance_pct):.2f}{'-' if distance_pct < 0 else '+' if distance_pct > 0 else ''}٪"
             lines.append(f"R{i} ━ {fmt_price(value)} USDT  ({signed_pct})")
 
     signals = signals or []
