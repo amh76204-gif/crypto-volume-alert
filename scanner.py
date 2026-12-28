@@ -1140,6 +1140,95 @@ def detect_pre_dump(candles, pressure, ratio):
     }
 
 
+def create_pump_dump_evaluation(symbol, signal_type, price, timestamp, ratio, pressure, signal):
+    """ثبت شرایط هشدار برای ارزیابی حرکت قیمت در آینده؛ بدون تغییر شروط سیگنال."""
+    direction = "UP" if signal_type in ("PUMP", "PRE_PUMP") else "DOWN"
+    return {
+        "symbol": symbol,
+        "signal_type": signal_type,
+        "direction": direction,
+        "alert_timestamp": timestamp,
+        "alert_price": price,
+        "volume_ratio": ratio,
+        "buy_pressure": pressure.get("buy_pressure"),
+        "sell_pressure": pressure.get("sell_pressure"),
+        "signal_details": dict(signal),
+        "results": {},
+    }
+
+
+def evaluate_pump_dump_records(state, candles, now=None):
+    """ثبت بازده ۱۵ دقیقه، ۱ ساعت و ۴ ساعت پس از هشدار با کندل بسته‌شده."""
+    records = state.get("pump_dump_evaluations")
+    if not isinstance(records, list) or not records or not candles:
+        return
+
+    now = time.time() if now is None else now
+    horizons = (("15m", 15 * 60), ("1h", 60 * 60), ("4h", 4 * 60 * 60))
+    changed = False
+
+    for record in records:
+        if not isinstance(record, dict):
+            continue
+        results = record.setdefault("results", {})
+        try:
+            alert_ts = float(record["alert_timestamp"])
+            alert_price = float(record["alert_price"])
+            direction = record["direction"]
+        except (KeyError, TypeError, ValueError):
+            continue
+        if alert_price <= 0 or direction not in ("UP", "DOWN"):
+            continue
+
+        for label, seconds in horizons:
+            if label in results or now < alert_ts + seconds:
+                continue
+
+            target_ts = alert_ts + seconds
+            future = next((
+                candle for candle in candles
+                if candle.get("time", 0) + 300 >= target_ts
+                and candle.get("time", 0) + 300 <= now
+            ), None)
+            if future is None:
+                continue
+
+            future_price = float(future["close"])
+            change_pct = percent_change(alert_price, future_price)
+            signed_change = change_pct if direction == "UP" else -change_pct
+            outcome = "favorable" if signed_change > 0 else ("unfavorable" if signed_change < 0 else "flat")
+            results[label] = {
+                "timestamp": int(future["time"] + 300),
+                "price": future_price,
+                "change_pct": round(change_pct, 6),
+                "outcome": outcome,
+            }
+            changed = True
+            logging.info(
+                "Pump/dump evaluation %s %s %s: change=%+.3f%% outcome=%s",
+                record.get("symbol"), record.get("signal_type"), label,
+                change_pct, outcome
+            )
+
+    if changed:
+        for label, _ in horizons:
+            grouped = {}
+            for record in records:
+                result = record.get("results", {}).get(label) if isinstance(record, dict) else None
+                if result:
+                    key = record.get("signal_type", "UNKNOWN")
+                    counts = grouped.setdefault(key, {"total": 0, "favorable": 0})
+                    counts["total"] += 1
+                    counts["favorable"] += result.get("outcome") == "favorable"
+            for signal_type, counts in grouped.items():
+                if counts["total"]:
+                    rate = counts["favorable"] / counts["total"] * 100
+                    logging.info(
+                        "Pump/dump performance %s %s: favorable=%s/%s (%.1f%%)",
+                        signal_type, label, counts["favorable"], counts["total"], rate
+                    )
+
+
 def detect_suspicious_volume(candles, pressure, ratio):
     if not is_valid_pressure(pressure) or ratio < SUSPICIOUS_VOL_RATIO:
         return None
@@ -1480,11 +1569,13 @@ def scan_market(market, state, news_items=None):
     if price <= 0:
         return
 
-    ratio = volume_analysis(candles)
     now = time.time()
+    evaluate_pump_dump_records(state, candles, now)
+    ratio = volume_analysis(candles)
 
     messages = []
     state_updates = []
+    evaluation_records = []
     ichimoku_key = symbol + "_ICHIMOKU_TOUCH"
     ichimoku_info = None
 
@@ -1560,6 +1651,11 @@ def scan_market(market, state, news_items=None):
                     f"| شدت: {pump['severity']}"
                 )
                 state_updates.append((key, now))
+                evaluation_records.append(
+                    create_pump_dump_evaluation(
+                        symbol, "PUMP", price, now, ratio, pressure, pump
+                    )
+                )
 
         # Dump
         dump = detect_dump(candles, ratio, pressure)
@@ -1573,6 +1669,11 @@ def scan_market(market, state, news_items=None):
                     f"| شدت: {dump['severity']}"
                 )
                 state_updates.append((key, now))
+                evaluation_records.append(
+                    create_pump_dump_evaluation(
+                        symbol, "DUMP", price, now, ratio, pressure, dump
+                    )
+                )
 
         # Pre-Pump
         pre_pump = detect_pre_pump(candles, pressure, ratio)
@@ -1586,6 +1687,11 @@ def scan_market(market, state, news_items=None):
                     f"| امتیاز شرایط: {pre_pump['confidence']} از ۱۰۰ (آماری/تضمینی نیست)"
                 )
                 state_updates.append((key, now))
+                evaluation_records.append(
+                    create_pump_dump_evaluation(
+                        symbol, "PRE_PUMP", price, now, ratio, pressure, pre_pump
+                    )
+                )
 
         # Pre-Dump
         pre_dump = detect_pre_dump(candles, pressure, ratio)
@@ -1599,6 +1705,11 @@ def scan_market(market, state, news_items=None):
                     f"| امتیاز شرایط: {pre_dump['confidence']} از ۱۰۰ (آماری/تضمینی نیست)"
                 )
                 state_updates.append((key, now))
+                evaluation_records.append(
+                    create_pump_dump_evaluation(
+                        symbol, "PRE_DUMP", price, now, ratio, pressure, pre_dump
+                    )
+                )
 
         # حجم مشکوک
         sus_vol = detect_suspicious_volume(candles, pressure, ratio)
@@ -1638,6 +1749,12 @@ def scan_market(market, state, news_items=None):
     if send_telegram(message):
         for key, value in state_updates + news_state_updates:
             state[key] = value
+        if evaluation_records:
+            stored_records = state.setdefault("pump_dump_evaluations", [])
+            if not isinstance(stored_records, list):
+                stored_records = []
+                state["pump_dump_evaluations"] = stored_records
+            stored_records.extend(evaluation_records)
 
 
 # ==========================================
