@@ -1140,95 +1140,6 @@ def detect_pre_dump(candles, pressure, ratio):
     }
 
 
-def create_pump_dump_evaluation(symbol, signal_type, price, timestamp, ratio, pressure, signal):
-    """ثبت شرایط هشدار برای ارزیابی حرکت قیمت در آینده؛ بدون تغییر شروط سیگنال."""
-    direction = "UP" if signal_type in ("PUMP", "PRE_PUMP") else "DOWN"
-    return {
-        "symbol": symbol,
-        "signal_type": signal_type,
-        "direction": direction,
-        "alert_timestamp": timestamp,
-        "alert_price": price,
-        "volume_ratio": ratio,
-        "buy_pressure": pressure.get("buy_pressure"),
-        "sell_pressure": pressure.get("sell_pressure"),
-        "signal_details": dict(signal),
-        "results": {},
-    }
-
-
-def evaluate_pump_dump_records(state, candles, now=None):
-    """ثبت بازده ۱۵ دقیقه، ۱ ساعت و ۴ ساعت پس از هشدار با کندل بسته‌شده."""
-    records = state.get("pump_dump_evaluations")
-    if not isinstance(records, list) or not records or not candles:
-        return
-
-    now = time.time() if now is None else now
-    horizons = (("15m", 15 * 60), ("1h", 60 * 60), ("4h", 4 * 60 * 60))
-    changed = False
-
-    for record in records:
-        if not isinstance(record, dict):
-            continue
-        results = record.setdefault("results", {})
-        try:
-            alert_ts = float(record["alert_timestamp"])
-            alert_price = float(record["alert_price"])
-            direction = record["direction"]
-        except (KeyError, TypeError, ValueError):
-            continue
-        if alert_price <= 0 or direction not in ("UP", "DOWN"):
-            continue
-
-        for label, seconds in horizons:
-            if label in results or now < alert_ts + seconds:
-                continue
-
-            target_ts = alert_ts + seconds
-            future = next((
-                candle for candle in candles
-                if candle.get("time", 0) + 300 >= target_ts
-                and candle.get("time", 0) + 300 <= now
-            ), None)
-            if future is None:
-                continue
-
-            future_price = float(future["close"])
-            change_pct = percent_change(alert_price, future_price)
-            signed_change = change_pct if direction == "UP" else -change_pct
-            outcome = "favorable" if signed_change > 0 else ("unfavorable" if signed_change < 0 else "flat")
-            results[label] = {
-                "timestamp": int(future["time"] + 300),
-                "price": future_price,
-                "change_pct": round(change_pct, 6),
-                "outcome": outcome,
-            }
-            changed = True
-            logging.info(
-                "Pump/dump evaluation %s %s %s: change=%+.3f%% outcome=%s",
-                record.get("symbol"), record.get("signal_type"), label,
-                change_pct, outcome
-            )
-
-    if changed:
-        for label, _ in horizons:
-            grouped = {}
-            for record in records:
-                result = record.get("results", {}).get(label) if isinstance(record, dict) else None
-                if result:
-                    key = record.get("signal_type", "UNKNOWN")
-                    counts = grouped.setdefault(key, {"total": 0, "favorable": 0})
-                    counts["total"] += 1
-                    counts["favorable"] += result.get("outcome") == "favorable"
-            for signal_type, counts in grouped.items():
-                if counts["total"]:
-                    rate = counts["favorable"] / counts["total"] * 100
-                    logging.info(
-                        "Pump/dump performance %s %s: favorable=%s/%s (%.1f%%)",
-                        signal_type, label, counts["favorable"], counts["total"], rate
-                    )
-
-
 def detect_suspicious_volume(candles, pressure, ratio):
     if not is_valid_pressure(pressure) or ratio < SUSPICIOUS_VOL_RATIO:
         return None
@@ -1557,6 +1468,217 @@ def make_combined_message(
     return "\n".join(line for line in lines if line is not None)
 
 
+# ==========================================
+# موتور آزمایشی تحلیل نموداری و یادگیری (فقط گزارش؛ بدون دخالت در سیگنال‌ها)
+# ==========================================
+
+LEARNING_HORIZONS = (900, 3600, 14400, 86400)  # 15m, 1h, 4h, 24h
+LEARNING_MAX_RECORDS = 3000
+LEARNING_MIN_PATTERN_SAMPLES = 20
+
+
+def detect_chart_patterns(candles):
+    """تشخیص هندسی اولیه روی کندل‌های بسته‌شده؛ نتایج صرفاً مشاهده‌ای هستند."""
+    found = []
+    if len(candles) < 35:
+        return found
+
+    recent = candles[-80:]
+    highs, lows = [], []
+    for i in range(2, len(recent) - 2):
+        c = recent[i]
+        if all(c['high'] >= x['high'] for x in recent[i-2:i] + recent[i+1:i+3]):
+            highs.append((i, c['high']))
+        if all(c['low'] <= x['low'] for x in recent[i-2:i] + recent[i+1:i+3]):
+            lows.append((i, c['low']))
+
+    def near(a, b, tolerance=0.025):
+        return min(a, b) > 0 and abs(a-b) / ((a+b)/2) <= tolerance
+
+    # سقف/کف دوقلو و سه‌قلو
+    for points, is_top in ((highs, True), (lows, False)):
+        tail = points[-3:]
+        if len(tail) >= 2 and near(tail[-1][1], tail[-2][1], 0.018):
+            if len(tail) >= 3 and near(tail[-1][1], tail[-2][1], 0.018) and near(tail[-2][1], tail[-3][1], 0.018):
+                found.append(('سقف سه‌قلو' if is_top else 'کف سه‌قلو', 'SELL' if is_top else 'BUY'))
+            else:
+                found.append(('سقف دوقلو' if is_top else 'کف دوقلو', 'SELL' if is_top else 'BUY'))
+
+    # سر و شانه / معکوس: سه پیوت متوالی با سر برجسته‌تر
+    if len(highs) >= 3:
+        a,b,c = highs[-3:]
+        if a[0] < b[0] < c[0] and b[1] > max(a[1], c[1])*1.025 and near(a[1], c[1], 0.04):
+            found.append(('سر و شانه', 'SELL'))
+    if len(lows) >= 3:
+        a,b,c = lows[-3:]
+        if a[0] < b[0] < c[0] and b[1] < min(a[1], c[1])*0.975 and near(a[1], c[1], 0.04):
+            found.append(('سر و شانه معکوس', 'BUY'))
+
+    # خطوط روند روی پیوت‌ها و فشردگی دامنه
+    if len(highs) >= 2 and len(lows) >= 2:
+        h1,h2 = highs[-2:]
+        l1,l2 = lows[-2:]
+        if h2[0] > h1[0] and l2[0] > l1[0]:
+            dh = (h2[1]-h1[1])/max(h1[1], 1e-12)
+            dl = (l2[1]-l1[1])/max(l1[1], 1e-12)
+            if dh < -0.008 and dl > 0.008:
+                found.append(('مثلث متقارن', 'NEUTRAL'))
+            elif abs(dh) <= 0.012 and dl > 0.012:
+                found.append(('مثلث صعودی', 'BUY'))
+            elif dh < -0.012 and abs(dl) <= 0.012:
+                found.append(('مثلث نزولی', 'SELL'))
+            elif dh > 0.012 and dl > 0.012 and abs(dh-dl) < 0.025:
+                found.append(('کانال صعودی', 'BUY'))
+            elif dh < -0.012 and dl < -0.012 and abs(dh-dl) < 0.025:
+                found.append(('کانال نزولی', 'SELL'))
+            elif dh < -0.012 and dl > 0.012:
+                found.append(('کنج نزولی', 'BUY'))
+            elif dh > 0.012 and dl < -0.012:
+                found.append(('کنج صعودی', 'SELL'))
+
+    # پرچم‌ها: حرکت تند قبلی و اصلاح کم‌دامنه مخالف
+    if len(recent) >= 24:
+        impulse = percent_change(recent[-24]['close'], recent[-9]['close'])
+        flag = percent_change(recent[-9]['close'], recent[-1]['close'])
+        hi = max(x['high'] for x in recent[-8:])
+        lo = min(x['low'] for x in recent[-8:])
+        width = percent_change(lo, hi)
+        if impulse >= 4 and -3.5 <= flag <= 0.5 and width <= 5:
+            found.append(('پرچم صعودی', 'BUY'))
+        elif impulse <= -4 and -0.5 <= flag <= 3.5 and width <= 5:
+            found.append(('پرچم نزولی', 'SELL'))
+
+    # مستطیل/کانال افقی در صورت تراکم پیوت‌ها
+    if len(highs) >= 2 and len(lows) >= 2:
+        if near(highs[-1][1], highs[-2][1], 0.015) and near(lows[-1][1], lows[-2][1], 0.015):
+            found.append(('مستطیل یا کانال افقی', 'NEUTRAL'))
+
+    # شکست و پولبک / شکست جعلی با سطح پیوت تأییدشده
+    price = recent[-1]['close']
+    if highs:
+        resistance = highs[-1][1]
+        prior = recent[-2]['close']
+        if prior <= resistance and price > resistance * 1.002:
+            found.append(('شکست مقاومت', 'BUY'))
+        elif prior > resistance and price < resistance * 0.998:
+            found.append(('شکست جعلی صعودی', 'SELL'))
+    if lows:
+        support = lows[-1][1]
+        prior = recent[-2]['close']
+        if prior >= support and price < support * 0.998:
+            found.append(('شکست حمایت', 'SELL'))
+        elif prior < support and price > support * 1.002:
+            found.append(('شکست جعلی نزولی', 'BUY'))
+
+    # حذف تکرارها با حفظ ترتیب
+    unique = []
+    seen = set()
+    for name, direction in found:
+        key = (name, direction)
+        if key not in seen:
+            seen.add(key)
+            unique.append({'name': name, 'direction': direction})
+    return unique
+
+
+def learning_rsi(candles, period=14):
+    if len(candles) < period + 1:
+        return None
+    changes = [candles[i]['close'] - candles[i-1]['close'] for i in range(len(candles)-period, len(candles))]
+    gains = sum(max(x, 0.0) for x in changes) / period
+    losses = sum(max(-x, 0.0) for x in changes) / period
+    if losses == 0:
+        return 100.0
+    return 100.0 - (100.0 / (1.0 + gains / losses))
+
+
+def learning_fibonacci(candles):
+    window = candles[-80:]
+    high = max(x['high'] for x in window)
+    low = min(x['low'] for x in window)
+    span = high - low
+    if span <= 0:
+        return {}
+    return {str(level): round(high - span * level, 10) for level in (0.236, 0.382, 0.5, 0.618, 0.786)}
+
+
+def update_learning_engine(symbol, candles, ratio, pressure, state):
+    """ثبت snapshot، برچسب‌گذاری افق‌ها و خلاصه آماری؛ بدون تغییر خروجی سیگنال‌های جاری."""
+    learning = state.setdefault('chart_learning_v1', {'pending': [], 'records': [], 'last_candle': {}})
+    if not isinstance(learning, dict):
+        learning = {'pending': [], 'records': [], 'last_candle': {}}
+        state['chart_learning_v1'] = learning
+    learning.setdefault('pending', [])
+    learning.setdefault('records', [])
+    learning.setdefault('last_candle', {})
+
+    now_candle = int(candles[-1]['time'])
+    price = float(candles[-1]['close'])
+    patterns = detect_chart_patterns(candles)
+
+    # نحدّث النتائج הקודמות בכל اجرای اسکن بازار
+    still_pending = []
+    for item in learning['pending']:
+        elapsed = int(time.time()) - int(item['timestamp'])
+        for horizon in LEARNING_HORIZONS:
+            key = str(horizon)
+            if key not in item['outcomes'] and elapsed >= horizon:
+                ret = percent_change(float(item['entry']), price)
+                item['outcomes'][key] = round(ret, 6)
+        if len(item['outcomes']) == len(LEARNING_HORIZONS):
+            learning['records'].append(item)
+        else:
+            still_pending.append(item)
+    learning['pending'] = still_pending
+
+    if learning['last_candle'].get(symbol) != now_candle:
+        valid_pressure = is_valid_pressure(pressure)
+        levels = get_levels(candles, price)
+        ichimoku_state = detect_ichimoku_touch(candles)
+        snapshot = {
+            'symbol': symbol, 'candle_time': now_candle, 'timestamp': int(time.time()),
+            'entry': price, 'volume_ratio': round(float(ratio), 5),
+            'buy_pressure': round(float(pressure['buy_pressure']), 4) if valid_pressure else None,
+            'sell_pressure': round(float(pressure['sell_pressure']), 4) if valid_pressure else None,
+            'rsi_14': round(learning_rsi(candles), 4) if learning_rsi(candles) is not None else None,
+            'ichimoku_event': ichimoku_state.get('event') if isinstance(ichimoku_state, dict) else None,
+            'supports': levels.get('supports', []) if isinstance(levels, dict) else [],
+            'resistances': levels.get('resistances', []) if isinstance(levels, dict) else [],
+            'fibonacci_80_candles': learning_fibonacci(candles),
+            'patterns': patterns, 'outcomes': {}
+        }
+        learning['pending'].append(snapshot)
+        learning['last_candle'][symbol] = now_candle
+
+    learning['records'] = learning['records'][-LEARNING_MAX_RECORDS:]
+    learning['pending'] = learning['pending'][-12000:]
+    return patterns, learning
+
+
+def learning_pattern_summary(learning):
+    stats = {}
+    for record in learning.get('records', []):
+        for pattern in record.get('patterns', []):
+            name, direction = pattern.get('name'), pattern.get('direction')
+            if not name or direction == 'NEUTRAL':
+                continue
+            bucket = stats.setdefault(name, {'n': 0, 'wins': 0, 'returns': []})
+            ret = record.get('outcomes', {}).get('3600')
+            if ret is None:
+                continue
+            ret = float(ret)
+            bucket['n'] += 1
+            bucket['returns'].append(ret if direction == 'BUY' else -ret)
+            if (direction == 'BUY' and ret > 0) or (direction == 'SELL' and ret < 0):
+                bucket['wins'] += 1
+    lines = []
+    for name, data in sorted(stats.items(), key=lambda x: x[1]['n'], reverse=True):
+        if data['n'] >= LEARNING_MIN_PATTERN_SAMPLES:
+            avg = sum(data['returns']) / len(data['returns'])
+            lines.append(f"• {name}: دقت جهت‌دار {data['wins']/data['n']*100:.1f}٪ در {data['n']} نمونه | میانگین بازده جهت‌دار {avg:.2f}٪")
+    return lines
+
+
 def scan_market(market, state, news_items=None):
     symbol = market["symbol"]
     candles = get_candles(symbol)
@@ -1569,13 +1691,11 @@ def scan_market(market, state, news_items=None):
     if price <= 0:
         return
 
-    now = time.time()
-    evaluate_pump_dump_records(state, candles, now)
     ratio = volume_analysis(candles)
+    now = time.time()
 
     messages = []
     state_updates = []
-    evaluation_records = []
     ichimoku_key = symbol + "_ICHIMOKU_TOUCH"
     ichimoku_info = None
 
@@ -1600,6 +1720,9 @@ def scan_market(market, state, news_items=None):
 
     # سایر تحلیل‌ها به فشار معتبر نیاز دارند
     pressure = trade_pressure(symbol)
+    chart_patterns, learning_data = update_learning_engine(
+        symbol, candles, ratio, pressure, state
+    )
 
     if is_valid_pressure(pressure):
 
@@ -1651,11 +1774,6 @@ def scan_market(market, state, news_items=None):
                     f"| شدت: {pump['severity']}"
                 )
                 state_updates.append((key, now))
-                evaluation_records.append(
-                    create_pump_dump_evaluation(
-                        symbol, "PUMP", price, now, ratio, pressure, pump
-                    )
-                )
 
         # Dump
         dump = detect_dump(candles, ratio, pressure)
@@ -1669,11 +1787,6 @@ def scan_market(market, state, news_items=None):
                     f"| شدت: {dump['severity']}"
                 )
                 state_updates.append((key, now))
-                evaluation_records.append(
-                    create_pump_dump_evaluation(
-                        symbol, "DUMP", price, now, ratio, pressure, dump
-                    )
-                )
 
         # Pre-Pump
         pre_pump = detect_pre_pump(candles, pressure, ratio)
@@ -1687,11 +1800,6 @@ def scan_market(market, state, news_items=None):
                     f"| امتیاز شرایط: {pre_pump['confidence']} از ۱۰۰ (آماری/تضمینی نیست)"
                 )
                 state_updates.append((key, now))
-                evaluation_records.append(
-                    create_pump_dump_evaluation(
-                        symbol, "PRE_PUMP", price, now, ratio, pressure, pre_pump
-                    )
-                )
 
         # Pre-Dump
         pre_dump = detect_pre_dump(candles, pressure, ratio)
@@ -1705,11 +1813,6 @@ def scan_market(market, state, news_items=None):
                     f"| امتیاز شرایط: {pre_dump['confidence']} از ۱۰۰ (آماری/تضمینی نیست)"
                 )
                 state_updates.append((key, now))
-                evaluation_records.append(
-                    create_pump_dump_evaluation(
-                        symbol, "PRE_DUMP", price, now, ratio, pressure, pre_dump
-                    )
-                )
 
         # حجم مشکوک
         sus_vol = detect_suspicious_volume(candles, pressure, ratio)
@@ -1735,7 +1838,7 @@ def scan_market(market, state, news_items=None):
         state
     )
 
-    # ساخت یک پیام برای تمام هشدارهای همین ارز
+    # ساخت یک پیام برای تمام هشدارهای همین ارز؛ الگوها فقط گزارش آزمایشی‌اند.
     message = make_combined_message(
         market,
         candles,
@@ -1746,15 +1849,20 @@ def scan_market(market, state, news_items=None):
         news_items=relevant_news
     )
 
+    if chart_patterns:
+        pattern_lines = ["", "🧪 الگوهای نموداری آزمایشی (بدون دخالت در سیگنال):"]
+        for pattern in chart_patterns:
+            direction_label = {'BUY': 'تمایل صعودی', 'SELL': 'تمایل نزولی', 'NEUTRAL': 'خنثی'}.get(pattern['direction'], 'نامشخص')
+            pattern_lines.append(f"• {pattern['name']} — {direction_label}")
+        message += "\n" + "\n".join(pattern_lines)
+
+    learned_lines = learning_pattern_summary(learning_data)
+    if learned_lines:
+        message += "\n\n📚 آمار یادگیری الگوها (نمونه‌های تکمیل‌شده، افق ۱ ساعت):\n" + "\n".join(learned_lines[:5])
+
     if send_telegram(message):
         for key, value in state_updates + news_state_updates:
             state[key] = value
-        if evaluation_records:
-            stored_records = state.setdefault("pump_dump_evaluations", [])
-            if not isinstance(stored_records, list):
-                stored_records = []
-                state["pump_dump_evaluations"] = stored_records
-            stored_records.extend(evaluation_records)
 
 
 # ==========================================
