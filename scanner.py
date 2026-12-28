@@ -137,7 +137,10 @@ logging.basicConfig(
 )
 
 session = requests.Session()
-session.headers.update({"User-Agent": "Nobitex-Scanner/4.0"})
+session.headers.update({
+    "User-Agent": "TraderBot/CryptoVolumeScanner-1.0",
+    "Accept": "application/json"
+})
 
 
 # ==========================================
