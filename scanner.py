@@ -27,7 +27,8 @@ WATCHLIST = (
     "X", "XPL", "NOT", "DEXE", "BTC",
     "DOGS", "ENA", "AIA", "BROCCOLI", "BLUR"
 )
-TOP_MARKETS = len(WATCHLIST)
+TOP_MARKETS = 30
+MAX_SPREAD_PCT = float(os.getenv("MAX_SPREAD_PCT", "1.0"))
 CANDLE_COUNT = 100
 SCAN_DELAY = 1.2
 
@@ -40,7 +41,7 @@ PIVOT_LOOKBACK = 60
 PIVOT_LEFT = 2
 PIVOT_RIGHT = 2
 LEVEL_MERGE_PERCENT = 0.15
-PIVOT_ALERT_DISTANCE_PCT = 0.3  # هشدار وقتی قیمت حداکثر ۰.۵٪ با سطح فاصله دارد
+PIVOT_ALERT_DISTANCE_PCT = 0.3  # هشدار وقتی قیمت حداکثر ۰.۳٪ با سطح فاصله دارد
 PIVOT_ALERT_GAP = 1800  # فاصله حداقل بین هشدارهای تکراری هر سمت (ثانیه)
 
 MIN_TARGET_DISTANCE_PERCENT = 0.6
@@ -505,6 +506,11 @@ def get_relevant_news(market, news_items, state):
 # ==========================================
 
 def get_markets():
+    """انتخاب حداکثر ۳۰ بازار تتری با بیشترین گردش ۲۴ساعته و اسپرد قابل‌قبول.
+
+    ده نماد اصلی در اولویت می‌مانند؛ بقیه ظرفیت با بازارهای پرگردش پر می‌شود.
+    volumeDst ارزش معاملات ۲۴ساعته برحسب USDT است، نه تعداد دقیق معاملات.
+    """
     data = api_get(
         NOBITEX + "/market/stats",
         params={"dstCurrency": "usdt"}
@@ -514,33 +520,63 @@ def get_markets():
         return []
 
     stats = data.get("stats", {})
-    markets = []
+    markets_by_name = {}
 
     for symbol, info in stats.items():
-        if not symbol.endswith("-usdt"):
+        if not symbol.endswith("-usdt") or not isinstance(info, dict):
             continue
 
         try:
             price = float(info.get("latest", 0))
             volume = float(info.get("volumeDst", 0))
             change = float(info.get("dayChange", 0))
-
-            if price <= 0 or volume <= 0:
+            best_buy = float(info.get("bestBuy", 0))
+            best_sell = float(info.get("bestSell", 0))
+            if not all(math.isfinite(x) for x in (price, volume, change, best_buy, best_sell)):
+                continue
+            if price <= 0 or volume <= 0 or best_buy <= 0 or best_sell < best_buy:
+                continue
+            if info.get("isClosed") is True:
                 continue
 
-            markets.append({
+            mid = (best_buy + best_sell) / 2
+            spread_pct = ((best_sell - best_buy) / mid) * 100
+            if spread_pct > MAX_SPREAD_PCT:
+                continue
+
+            name = symbol[:-5].upper()
+            markets_by_name[name] = {
                 "symbol": symbol,
-                "name": symbol.replace("-usdt", "").upper(),
+                "name": name,
                 "price": price,
                 "volume": volume,
-                "day_change": change
-            })
-
-        except (ValueError, TypeError):
+                "day_change": change,
+                "spread_pct": spread_pct,
+            }
+        except (ValueError, TypeError, OverflowError):
             continue
 
-    markets_by_name = {market["name"]: market for market in markets}
-    return [markets_by_name[name] for name in WATCHLIST if name in markets_by_name]
+    # حفظ نمادهای اصلیِ واجد شرایط، سپس تکمیل فهرست با بیشترین گردش ۲۴ساعته.
+    selected = []
+    selected_names = set()
+    for name in WATCHLIST:
+        market = markets_by_name.get(name)
+        if market:
+            selected.append(market)
+            selected_names.add(name)
+
+    ranked = sorted(
+        (m for n, m in markets_by_name.items() if n not in selected_names),
+        key=lambda m: m["volume"],
+        reverse=True
+    )
+    selected.extend(ranked[:max(0, TOP_MARKETS - len(selected))])
+
+    logging.info(
+        "بازارهای واجد شرایط: %s؛ انتخاب‌شده: %s از %s (رتبه‌بندی بر اساس ارزش معاملات ۲۴ساعته)",
+        len(markets_by_name), len(selected), TOP_MARKETS
+    )
+    return selected[:TOP_MARKETS]
 
 
 def get_candles(symbol):
@@ -562,23 +598,38 @@ def get_candles(symbol):
         return []
 
     try:
-        candles = []
+        keys = ("t", "o", "h", "l", "c", "v")
+        if any(not isinstance(data.get(key), list) for key in keys):
+            return []
+        lengths = {len(data[key]) for key in keys}
+        if len(lengths) != 1 or not lengths or next(iter(lengths)) < 2:
+            return []
 
+        candles = []
+        previous_time = -1
         for i in range(len(data["t"])):
-            candles.append({
+            candle = {
                 "time": int(data["t"][i]),
                 "open": float(data["o"][i]),
                 "high": float(data["h"][i]),
                 "low": float(data["l"][i]),
                 "close": float(data["c"][i]),
                 "volume": float(data["v"][i])
-            })
+            }
+            values = [candle[k] for k in ("open", "high", "low", "close", "volume")]
+            if not all(math.isfinite(x) for x in values):
+                return []
+            if (candle["time"] <= previous_time or min(values[:4]) <= 0
+                    or candle["volume"] < 0
+                    or candle["high"] < max(candle["open"], candle["close"], candle["low"])
+                    or candle["low"] > min(candle["open"], candle["close"], candle["high"])):
+                return []
+            previous_time = candle["time"]
+            candles.append(candle)
 
-        # حذف کندل در حال تشکیل
-        if len(candles) > 1:
-            candles = candles[:-1]
-
-        return candles
+        # حذف کندل در حال تشکیل؛ فقط کندل‌های بسته‌شده تحلیل می‌شوند.
+        candles = candles[:-1]
+        return candles if len(candles) >= 27 else []
 
     except (KeyError, ValueError, TypeError, IndexError):
         return []
@@ -808,7 +859,7 @@ def pressure_left_right_chart(pressure):
     return (
         "\u202a"
         f"خریدار {buy_p:.1f}%"
-        f"                 فروشنده {sell_p:.1f}%"
+        f"                              فروشنده {sell_p:.1f}%"
         "\u202c\n"
         f"{chart}\n"
         "\u202a"
@@ -1302,7 +1353,11 @@ def make_combined_message(
     news_items=None
 ):
     price = candles[-1]["close"]
+    tehran_tz = timezone(timedelta(hours=3, minutes=30))
+    report_time = datetime.now(tehran_tz)
     lines = [
+        f"\u200e📅 {report_time.strftime('%Y-%m-%d')}  |  🕒 {report_time.strftime('%H:%M:%S')} (تهران)",  # LRM برای حفظ جهت چپ‌به‌راست خط تاریخ و ساعت در تلگرام
+        "",
         f"🪙 {market['name']}/USDT",
         f"💰 قیمت: {fmt_price(price)}",
         f"📊 تغییر روزانه: {abs(market['day_change']):.2f}٪{'-' if market['day_change'] < 0 else '+' if market['day_change'] > 0 else ''}",
@@ -1404,13 +1459,6 @@ def make_combined_message(
             if item.get("summary"):
                 lines.append("  " + item["summary"])
 
-    tehran_tz = timezone(timedelta(hours=3, minutes=30))
-    report_time = datetime.now(tehran_tz)
-    lines.extend([
-        "",
-        f"📅 تاریخ: {report_time.strftime('%Y-%m-%d')}",
-        f"🕒 ساعت: {report_time.strftime('%H:%M:%S')}",
-    ])
     return "\n".join(line for line in lines if line is not None)
 
 
