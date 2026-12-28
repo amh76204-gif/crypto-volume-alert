@@ -23,7 +23,11 @@ CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
 
 STATE_FILE = "state.json"
 
-TOP_MARKETS = 20
+WATCHLIST = (
+    "X", "XPL", "NOT", "DEXE", "BTC",
+    "DOGS", "ENA", "AIA", "BROCCOLI", "BLUR"
+)
+TOP_MARKETS = len(WATCHLIST)
 CANDLE_COUNT = 100
 SCAN_DELAY = 1.2
 
@@ -535,8 +539,8 @@ def get_markets():
         except (ValueError, TypeError):
             continue
 
-    markets.sort(key=lambda x: x["volume"], reverse=True)
-    return markets[:TOP_MARKETS]
+    markets_by_name = {market["name"]: market for market in markets}
+    return [markets_by_name[name] for name in WATCHLIST if name in markets_by_name]
 
 
 def get_candles(symbol):
@@ -789,7 +793,8 @@ def pressure_left_right_chart(pressure):
     buy_blocks = max(0, min(20, round(buy_p / 5)))
     sell_blocks = 20 - buy_blocks
 
-    chart = "🟢" * buy_blocks + "🔴" * sell_blocks
+    # علامت‌های جهت‌دهی متن، ترتیب خرید در چپ و فروش در راست را در تلگرام ثابت می‌کنند.
+    chart = "\u202a" + "🟢" * buy_blocks + "🔴" * sell_blocks + "\u202c"
 
     if buy_p >= 70:
         status = "🟢 فشار خرید قوی"
@@ -801,11 +806,15 @@ def pressure_left_right_chart(pressure):
         status = "🔴 فروشندگان غالب"
 
     return (
+        "\u202a"
         f"🟢 خریدار {buy_p:.1f}%"
-        f"                 🔴 فروشنده {sell_p:.1f}%\n"
+        f"                 🔴 فروشنده {sell_p:.1f}%"
+        "\u202c\n"
         f"{chart}\n"
+        "\u202a"
         f"🟢 ورود {buy_val:,.0f}"
-        f"                 🔴 خروج {sell_val:,.0f}\n"
+        f"                 🔴 خروج {sell_val:,.0f}"
+        "\u202c\n"
         f"{status}"
     )
 
@@ -1293,8 +1302,12 @@ def make_combined_message(
     news_items=None
 ):
     price = candles[-1]["close"]
+    tehran_tz = timezone(timedelta(hours=3, minutes=30))
+    report_time = datetime.now(tehran_tz)
     lines = [
         f"🪙 {market['name']}/USDT",
+        f"📅 تاریخ: {report_time.strftime('%Y-%m-%d')}",
+        f"🕒 ساعت: {report_time.strftime('%H:%M:%S')}",
         f"💰 قیمت: {fmt_price(price)}",
         f"📊 تغییر روزانه: {market['day_change']:+.2f}٪",
         f"📈 نسبت حجم معاملات: {ratio:.2f} برابر" if ratio >= 0.01 else "📈 نسبت حجم معاملات: —"
