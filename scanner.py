@@ -223,7 +223,7 @@ def format_swing_levels(levels, price, direction):
 
     lines = [f"🛑 حد ضرر: {fmt_price(stop)}"]
     for index, (target, target_price, target_percent) in enumerate(valid_targets[:3], 1):
-        line = f"🎯 هدف {index}: {fmt_price(target_price)} ({target_percent:+.2f}٪)"
+        line = f"🎯 هدف {index}: {fmt_price(target_price)} ({abs(target_percent):.2f}٪{'-' if target_percent < 0 else '+' if target_percent > 0 else ''})"
         if target.get("position_pct") is not None:
             line += f" — {target['position_pct']}٪"
         lines.append(line)
@@ -794,7 +794,7 @@ def pressure_left_right_chart(pressure):
     sell_blocks = 20 - buy_blocks
 
     # علامت‌های جهت‌دهی متن، ترتیب خرید در چپ و فروش در راست را در تلگرام ثابت می‌کنند.
-    chart = "\u202a" + "🟢" * buy_blocks + "🔴" * sell_blocks + "\u202c"
+    chart = "\u202a" + "🟩" * buy_blocks + "🟥" * sell_blocks + "\u202c"
 
     if buy_p >= 70:
         status = "🟢 فشار خرید قوی"
@@ -1302,25 +1302,31 @@ def make_combined_message(
     news_items=None
 ):
     price = candles[-1]["close"]
-    tehran_tz = timezone(timedelta(hours=3, minutes=30))
-    report_time = datetime.now(tehran_tz)
     lines = [
         f"🪙 {market['name']}/USDT",
-        f"📅 تاریخ: {report_time.strftime('%Y-%m-%d')}",
-        f"🕒 ساعت: {report_time.strftime('%H:%M:%S')}",
         f"💰 قیمت: {fmt_price(price)}",
-        f"📊 تغییر روزانه: {market['day_change']:+.2f}٪",
+        f"📊 تغییر روزانه: {abs(market['day_change']):.2f}٪{'-' if market['day_change'] < 0 else '+' if market['day_change'] > 0 else ''}",
         f"📈 نسبت حجم معاملات: {ratio:.2f} برابر" if ratio >= 0.01 else "📈 نسبت حجم معاملات: —"
     ]
 
     # سطوح حمایت و مقاومت فقط از پیوت‌های واقعی محاسبه می‌شوند.
     levels = get_levels(candles, price)
-    if levels["supports"] or levels["resistances"]:
-        lines.extend(["", "📍 حمایت و مقاومت"])
+    level_names = ("اول", "دوم", "سوم")
+    if levels["supports"]:
+        lines.extend(["", "🟢 SUPPORT | سطوح حمایت"])
         for i, value in enumerate(levels["supports"], 1):
-            lines.append(f"• حمایت {i}: {fmt_price(value)}")
+            distance_pct = percent_change(price, value)
+            signed_pct = f"{abs(distance_pct):.2f}٪{'-' if distance_pct < 0 else '+' if distance_pct > 0 else ''}"
+            level_name = level_names[i - 1] if i <= len(level_names) else str(i)
+            lines.append(f"S{i} | حمایت {level_name}: {fmt_price(value)} USDT | فاصله: {signed_pct}")
+
+    if levels["resistances"]:
+        lines.extend(["", "🔴 RESISTANCE | سطوح مقاومت"])
         for i, value in enumerate(levels["resistances"], 1):
-            lines.append(f"• مقاومت {i}: {fmt_price(value)}")
+            distance_pct = percent_change(price, value)
+            signed_pct = f"{abs(distance_pct):.2f}٪{'-' if distance_pct < 0 else '+' if distance_pct > 0 else ''}"
+            level_name = level_names[i - 1] if i <= len(level_names) else str(i)
+            lines.append(f"R{i} | مقاومت {level_name}: {fmt_price(value)} USDT | فاصله: {signed_pct}")
 
     signals = signals or []
     pivot_msgs = [x for x in signals if x.startswith("📍 هشدار نزدیک‌شدن")]
@@ -1369,7 +1375,7 @@ def make_combined_message(
             "", "💸 جریان معاملات دریافتی از API",
             f"• ارزش خرید: {pressure['buy']:,.0f} تتر",
             f"• ارزش فروش: {pressure['sell']:,.0f} تتر",
-            f"• خالص خرید/فروش: {pressure['net']:+,.0f} تتر",
+            f"• خالص خرید/فروش: {abs(pressure['net']):,.0f}{'-' if pressure['net'] < 0 else '+' if pressure['net'] > 0 else ''} تتر",
             f"• تعداد معاملات معتبر بررسی‌شده: {pressure['trade_count']}",
             "(نمونه معاملات برگشتی API؛ لزوماً نماینده کل بازار نیست.)"
         ])
@@ -1401,6 +1407,13 @@ def make_combined_message(
             if item.get("summary"):
                 lines.append("  " + item["summary"])
 
+    tehran_tz = timezone(timedelta(hours=3, minutes=30))
+    report_time = datetime.now(tehran_tz)
+    lines.extend([
+        "",
+        f"📅 تاریخ: {report_time.strftime('%Y-%m-%d')}",
+        f"🕒 ساعت: {report_time.strftime('%H:%M:%S')}",
+    ])
     return "\n".join(line for line in lines if line is not None)
 
 
