@@ -793,8 +793,8 @@ def pressure_left_right_chart(pressure):
     buy_blocks = max(0, min(20, round(buy_p / 5)))
     sell_blocks = 20 - buy_blocks
 
-    # علامت‌های جهت‌دهی متن، ترتیب خرید در چپ و فروش در راست را در تلگرام ثابت می‌کنند.
-    chart = "\u202a" + "🟩" * buy_blocks + "🟥" * sell_blocks + "\u202c"
+    # برای نمایش نمودار در تلگرام، نوار فروشنده قبل از خریدار قرار می‌گیرد.
+    chart = "\u202a" + "🟥" * sell_blocks + "🟩" * buy_blocks + "\u202c"
 
     if buy_p >= 70:
         status = "🟢 فشار خرید قوی"
@@ -807,8 +807,8 @@ def pressure_left_right_chart(pressure):
 
     return (
         "\u202a"
-        f"🟢 خریدار {buy_p:.1f}%"
-        f"                 🔴 فروشنده {sell_p:.1f}%"
+        f"خریدار {buy_p:.1f}%"
+        f"                 فروشنده {sell_p:.1f}%"
         "\u202c\n"
         f"{chart}\n"
         "\u202a"
@@ -1311,22 +1311,19 @@ def make_combined_message(
 
     # سطوح حمایت و مقاومت فقط از پیوت‌های واقعی محاسبه می‌شوند.
     levels = get_levels(candles, price)
-    level_names = ("اول", "دوم", "سوم")
     if levels["supports"]:
-        lines.extend(["", "🟢 SUPPORT | سطوح حمایت"])
+        lines.extend(["", "🟢 SUPPORT | حمایت"])
         for i, value in enumerate(levels["supports"], 1):
             distance_pct = percent_change(price, value)
             signed_pct = f"{abs(distance_pct):.2f}٪{'-' if distance_pct < 0 else '+' if distance_pct > 0 else ''}"
-            level_name = level_names[i - 1] if i <= len(level_names) else str(i)
-            lines.append(f"S{i} | حمایت {level_name}: {fmt_price(value)} USDT | فاصله: {signed_pct}")
+            lines.append(f"S{i} ━ {fmt_price(value)} USDT  ({signed_pct})")
 
     if levels["resistances"]:
-        lines.extend(["", "🔴 RESISTANCE | سطوح مقاومت"])
+        lines.extend(["", "🔴 RESISTANCE | مقاومت"])
         for i, value in enumerate(levels["resistances"], 1):
             distance_pct = percent_change(price, value)
             signed_pct = f"{abs(distance_pct):.2f}٪{'-' if distance_pct < 0 else '+' if distance_pct > 0 else ''}"
-            level_name = level_names[i - 1] if i <= len(level_names) else str(i)
-            lines.append(f"R{i} | مقاومت {level_name}: {fmt_price(value)} USDT | فاصله: {signed_pct}")
+            lines.append(f"R{i} ━ {fmt_price(value)} USDT  ({signed_pct})")
 
     signals = signals or []
     pivot_msgs = [x for x in signals if x.startswith("📍 هشدار نزدیک‌شدن")]
