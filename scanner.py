@@ -1477,6 +1477,59 @@ LEARNING_MAX_RECORDS = 3000
 LEARNING_MIN_PATTERN_SAMPLES = 20
 
 
+def detect_candlestick_patterns(candles):
+    """تشخیص الگوهای کندلی فقط از کندل‌های بسته‌شده؛ خروجی آزمایشی است."""
+    found = []
+    if len(candles) < 3:
+        return found
+
+    previous, current = candles[-2], candles[-1]
+    candle_range = max(current["high"] - current["low"], 1e-12)
+    body = abs(current["close"] - current["open"])
+    upper_wick = current["high"] - max(current["open"], current["close"])
+    lower_wick = min(current["open"], current["close"]) - current["low"]
+    body_ratio = body / candle_range
+
+    if body_ratio <= 0.10:
+        found.append({"name": "دوجی", "direction": "NEUTRAL"})
+    if (lower_wick >= max(body * 2.0, candle_range * 0.45)
+            and upper_wick <= candle_range * 0.20
+            and current["close"] >= current["low"] + candle_range * 0.60):
+        found.append({"name": "چکش", "direction": "BUY"})
+    if (upper_wick >= max(body * 2.0, candle_range * 0.45)
+            and lower_wick <= candle_range * 0.20
+            and current["close"] <= current["low"] + candle_range * 0.40):
+        found.append({"name": "ستاره ثاقب", "direction": "SELL"})
+
+    prev_bull = previous["close"] > previous["open"]
+    curr_bull = current["close"] > current["open"]
+    if (not prev_bull and curr_bull
+            and current["open"] <= previous["close"]
+            and current["close"] >= previous["open"]):
+        found.append({"name": "پوشای صعودی", "direction": "BUY"})
+    elif (prev_bull and not curr_bull
+            and current["open"] >= previous["close"]
+            and current["close"] <= previous["open"]):
+        found.append({"name": "پوشای نزولی", "direction": "SELL"})
+
+    first, middle, last = candles[-3], candles[-2], candles[-1]
+    first_body = abs(first["close"] - first["open"])
+    middle_body = abs(middle["close"] - middle["open"])
+    midpoint = (first["open"] + first["close"]) / 2
+    if (first["close"] < first["open"]
+            and middle_body <= max(first_body * 0.50, 1e-12)
+            and last["close"] > last["open"]
+            and last["close"] >= midpoint):
+        found.append({"name": "ستاره صبحگاهی", "direction": "BUY"})
+    elif (first["close"] > first["open"]
+            and middle_body <= max(first_body * 0.50, 1e-12)
+            and last["close"] < last["open"]
+            and last["close"] <= midpoint):
+        found.append({"name": "ستاره شامگاهی", "direction": "SELL"})
+
+    return found
+
+
 def detect_chart_patterns(candles):
     """تشخیص هندسی اولیه روی کندل‌های بسته‌شده؛ نتایج صرفاً مشاهده‌ای هستند."""
     found = []
@@ -1570,6 +1623,21 @@ def detect_chart_patterns(candles):
         elif prior < support and price > support * 1.002:
             found.append(('شکست جعلی نزولی', 'BUY'))
 
+    # الگوهای کندلی نیز به‌عنوان ویژگی آزمایشی ثبت می‌شوند.
+    found.extend(
+        (item["name"], item["direction"])
+        for item in detect_candlestick_patterns(candles)
+    )
+
+    # در یک محدوده افقی، سقف/کف‌های تکراری بخشی از همان رنج‌اند؛
+    # از گزارش هم‌زمان سه الگوی متناقض جلوگیری می‌کنیم.
+    has_rectangle = any(name == "مستطیل یا کانال افقی" for name, _ in found)
+    if has_rectangle:
+        found = [
+            (name, direction) for name, direction in found
+            if name not in ("سقف دوقلو", "کف دوقلو", "سقف سه‌قلو", "کف سه‌قلو")
+        ]
+
     # حذف تکرارها با حفظ ترتیب
     unique = []
     seen = set()
@@ -1616,16 +1684,33 @@ def update_learning_engine(symbol, candles, ratio, pressure, state):
     price = float(candles[-1]['close'])
     patterns = detect_chart_patterns(candles)
 
-    # نحدّث النتائج הקודמות בכל اجرای اسکن بازار
+    # هر snapshot فقط با قیمت همان نماد برچسب می‌خورد؛
+    # داده BTC هرگز نباید نتیجه نمونه ETH یا نماد دیگری را تعیین کند.
     still_pending = []
     for item in learning['pending']:
-        elapsed = int(time.time()) - int(item['timestamp'])
+        if not isinstance(item, dict):
+            continue
+        if item.get('symbol') != symbol:
+            still_pending.append(item)
+            continue
+
+        outcomes = item.setdefault('outcomes', {})
+        outcome_times = item.setdefault('outcome_times', {})
+        try:
+            elapsed = now_candle - int(item['candle_time'])
+            entry_price = float(item['entry'])
+        except (KeyError, TypeError, ValueError):
+            still_pending.append(item)
+            continue
+
         for horizon in LEARNING_HORIZONS:
             key = str(horizon)
-            if key not in item['outcomes'] and elapsed >= horizon:
-                ret = percent_change(float(item['entry']), price)
-                item['outcomes'][key] = round(ret, 6)
-        if len(item['outcomes']) == len(LEARNING_HORIZONS):
+            if key not in outcomes and elapsed >= horizon:
+                ret = percent_change(entry_price, price)
+                outcomes[key] = round(ret, 6)
+                outcome_times[key] = now_candle
+
+        if all(str(horizon) in outcomes for horizon in LEARNING_HORIZONS):
             learning['records'].append(item)
         else:
             still_pending.append(item)
@@ -1645,7 +1730,8 @@ def update_learning_engine(symbol, candles, ratio, pressure, state):
             'supports': levels.get('supports', []) if isinstance(levels, dict) else [],
             'resistances': levels.get('resistances', []) if isinstance(levels, dict) else [],
             'fibonacci_80_candles': learning_fibonacci(candles),
-            'patterns': patterns, 'outcomes': {}
+            'candlestick_patterns': detect_candlestick_patterns(candles),
+            'patterns': patterns, 'outcomes': {}, 'outcome_times': {}
         }
         learning['pending'].append(snapshot)
         learning['last_candle'][symbol] = now_candle
