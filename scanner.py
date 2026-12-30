@@ -1438,6 +1438,11 @@ def make_combined_message(
         lines.extend(level_msgs)
 
     if is_valid_pressure(pressure):
+        # اعداد جریان و خالص از همان مقادیر گرد‌شده ساخته می‌شوند تا
+        # جمع/تفریق ارقام قابل‌مشاهده با خالص نمایش‌داده‌شده یکسان باشد.
+        buy_display = round(pressure["buy"])
+        sell_display = round(pressure["sell"])
+        net_display = buy_display - sell_display
         lines.extend([
             "", "⚖️ قدرت خرید و فروش",
             f"• خرید: {pressure['buy_pressure']:.1f}٪ 🟢",
@@ -1445,9 +1450,9 @@ def make_combined_message(
             "", "📊 نمودار فشار خرید و فروش",
             pressure_left_right_chart(pressure),
             "", "💸 جریان معاملات دریافتی از API",
-            f"• ارزش خرید: {pressure['buy']:,.0f} تتر",
-            f"• ارزش فروش: {pressure['sell']:,.0f} تتر",
-            f"• خالص خرید/فروش: {abs(pressure['net']):,.0f}{'-' if pressure['net'] < 0 else '+' if pressure['net'] > 0 else ''} تتر",
+            f"• ارزش خرید: {buy_display:,.0f} تتر",
+            f"• ارزش فروش: {sell_display:,.0f} تتر",
+            f"• خالص خرید/فروش: {abs(net_display):,.0f}{'-' if net_display < 0 else '+' if net_display > 0 else ''} تتر",
             f"• تعداد معاملات معتبر بررسی‌شده: {pressure['trade_count']}",
             "(نمونه معاملات برگشتی API؛ لزوماً نماینده کل بازار نیست.)",
             (
@@ -1464,6 +1469,30 @@ def make_combined_message(
         ])
     else:
         lines.extend(["", f"⚖️ قدرت خرید و فروش: داده ناکافی (کمتر از {MIN_VALID_TRADES} معامله معتبر یا پاسخ نامعتبر API)"])
+
+    # فشار نمونه نزدیک سطح مقابل، شکست/برگشت را تأیید نمی‌کند.
+    # این پیام فقط زمینه را روشن می‌کند و هرگز سیگنال ورود نیست.
+    if is_valid_pressure(pressure):
+        buy_pressure = float(pressure["buy_pressure"])
+        sell_pressure = float(pressure["sell_pressure"])
+        resistance = levels["resistances"][0] if levels["resistances"] else None
+        support = levels["supports"][0] if levels["supports"] else None
+        context_messages = []
+        if resistance is not None and buy_pressure >= 60:
+            distance = abs(percent_change(price, resistance))
+            if distance <= PIVOT_ALERT_DISTANCE_PCT:
+                context_messages.append(
+                    f"فشار خرید در نمونه بالاست، اما قیمت هنوز نزدیک مقاومت {fmt_price(resistance)} است؛ شکست با کلوز بالای سطح تأیید نشده است."
+                )
+        if support is not None and sell_pressure >= 60:
+            distance = abs(percent_change(support, price))
+            if distance <= PIVOT_ALERT_DISTANCE_PCT:
+                context_messages.append(
+                    f"فشار فروش در نمونه بالاست، اما قیمت هنوز نزدیک حمایت {fmt_price(support)} است؛ شکست با کلوز زیر سطح تأیید نشده است."
+                )
+        if context_messages:
+            lines.extend(["", "🧭 تفسیر فشار در مجاورت سطح"])
+            lines.extend("• " + message + " | فقط تحلیل — ورود نیست" for message in context_messages)
 
     if suspicious_msgs:
         lines.extend(["", "⚠️ جهش حجم معاملات"])
@@ -1636,15 +1665,20 @@ def detect_chart_patterns(candles):
     if highs:
         resistance = highs[-1][1]
         prior = recent[-2]['close']
-        if prior <= resistance and price > resistance * 1.002:
-            found.append(('شکست مقاومت', 'BUY'))
+        # عبور فقط وقتی شکست صعودی محسوب می‌شود که کندل بسته‌شده
+        # بدنه صعودی داشته باشد؛ سایه یا کلوز کم‌جان به‌تنهایی کافی نیست.
+        if (prior <= resistance and price > resistance * 1.002
+                and recent[-1]['close'] > recent[-1]['open']):
+            found.append(('شکست مقاومت تأییدشده با کلوز', 'BUY'))
         elif prior > resistance and price < resistance * 0.998:
             found.append(('شکست جعلی صعودی', 'SELL'))
     if lows:
         support = lows[-1][1]
         prior = recent[-2]['close']
-        if prior >= support and price < support * 0.998:
-            found.append(('شکست حمایت', 'SELL'))
+        # شکست نزولی نیز به کلوز زیر سطح و بدنه نزولی کندل بسته‌شده نیاز دارد.
+        if (prior >= support and price < support * 0.998
+                and recent[-1]['close'] < recent[-1]['open']):
+            found.append(('شکست حمایت تأییدشده با کلوز', 'SELL'))
         elif prior < support and price > support * 1.002:
             found.append(('شکست جعلی نزولی', 'BUY'))
 
