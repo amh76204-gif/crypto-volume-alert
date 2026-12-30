@@ -1671,7 +1671,7 @@ def learning_fibonacci(candles):
 
 
 def update_learning_engine(symbol, candles, ratio, pressure, state):
-    """ثبت snapshot، برچسب‌گذاری افق‌ها و خلاصه آماری؛ بدون تغییر خروجی سیگنال‌های جاری."""
+    """ثبت snapshot و نتیجه فقط از کندل همان نماد و دقیقاً در افق زمانی مقرر."""
     learning = state.setdefault('chart_learning_v1', {'pending': [], 'records': [], 'last_candle': {}})
     if not isinstance(learning, dict):
         learning = {'pending': [], 'records': [], 'last_candle': {}}
@@ -1680,12 +1680,17 @@ def update_learning_engine(symbol, candles, ratio, pressure, state):
     learning.setdefault('records', [])
     learning.setdefault('last_candle', {})
 
+    if not candles:
+        return [], learning
     now_candle = int(candles[-1]['time'])
     price = float(candles[-1]['close'])
+    if not math.isfinite(price) or price <= 0:
+        return [], learning
     patterns = detect_chart_patterns(candles)
 
-    # هر snapshot فقط با قیمت همان نماد برچسب می‌خورد؛
-    # داده BTC هرگز نباید نتیجه نمونه ETH یا نماد دیگری را تعیین کند.
+    # زمان هر نتیجه باید دقیقاً به کندل هدف برسد؛ قیمت دیرتر یا زودتر جایگزین نمی‌شود.
+    candle_by_time = {int(c['time']): float(c['close']) for c in candles
+                      if math.isfinite(float(c['close'])) and float(c['close']) > 0}
     still_pending = []
     for item in learning['pending']:
         if not isinstance(item, dict):
@@ -1696,22 +1701,49 @@ def update_learning_engine(symbol, candles, ratio, pressure, state):
 
         outcomes = item.setdefault('outcomes', {})
         outcome_times = item.setdefault('outcome_times', {})
+        missed = set(item.get('missed_horizons', []))
         try:
-            elapsed = now_candle - int(item['candle_time'])
+            entry_time = int(item['candle_time'])
             entry_price = float(item['entry'])
         except (KeyError, TypeError, ValueError):
-            still_pending.append(item)
+            continue
+        if not math.isfinite(entry_price) or entry_price <= 0:
             continue
 
         for horizon in LEARNING_HORIZONS:
             key = str(horizon)
-            if key not in outcomes and elapsed >= horizon:
-                ret = percent_change(entry_price, price)
-                outcomes[key] = round(ret, 6)
-                outcome_times[key] = now_candle
+            target_time = entry_time + horizon
+            # برچسب‌های قدیمی فاقد زمان دقیق یا با زمان نامنطبق قابل اعتماد نیستند.
+            try:
+                old_ret = float(outcomes.get(key))
+                old_time = int(outcome_times.get(key))
+                old_valid = (math.isfinite(old_ret) and old_time == target_time)
+            except (TypeError, ValueError):
+                old_valid = False
+            if old_valid:
+                continue
+            outcomes.pop(key, None)
+            outcome_times.pop(key, None)
+            if key in missed or now_candle < target_time:
+                continue
 
-        if all(str(horizon) in outcomes for horizon in LEARNING_HORIZONS):
-            learning['records'].append(item)
+            target_price = candle_by_time.get(target_time)
+            if target_price is None:
+                # اگر کندل هدف از پنجره داده خارج شده یا در API موجود نیست، حدس نمی‌زنیم.
+                missed.add(key)
+                continue
+            ret = percent_change(entry_price, target_price)
+            if math.isfinite(ret):
+                outcomes[key] = round(ret, 6)
+                outcome_times[key] = target_time
+            else:
+                missed.add(key)
+
+        item['missed_horizons'] = sorted(missed, key=int)
+        resolved = all(str(h) in outcomes or str(h) in missed for h in LEARNING_HORIZONS)
+        if resolved:
+            if '3600' in outcomes:
+                learning['records'].append(item)
         else:
             still_pending.append(item)
     learning['pending'] = still_pending
@@ -1720,18 +1752,19 @@ def update_learning_engine(symbol, candles, ratio, pressure, state):
         valid_pressure = is_valid_pressure(pressure)
         levels = get_levels(candles, price)
         ichimoku_state = detect_ichimoku_touch(candles)
+        rsi_value = learning_rsi(candles)
         snapshot = {
             'symbol': symbol, 'candle_time': now_candle, 'timestamp': int(time.time()),
             'entry': price, 'volume_ratio': round(float(ratio), 5),
             'buy_pressure': round(float(pressure['buy_pressure']), 4) if valid_pressure else None,
             'sell_pressure': round(float(pressure['sell_pressure']), 4) if valid_pressure else None,
-            'rsi_14': round(learning_rsi(candles), 4) if learning_rsi(candles) is not None else None,
+            'rsi_14': round(rsi_value, 4) if rsi_value is not None else None,
             'ichimoku_event': ichimoku_state.get('event') if isinstance(ichimoku_state, dict) else None,
             'supports': levels.get('supports', []) if isinstance(levels, dict) else [],
             'resistances': levels.get('resistances', []) if isinstance(levels, dict) else [],
             'fibonacci_80_candles': learning_fibonacci(candles),
             'candlestick_patterns': detect_candlestick_patterns(candles),
-            'patterns': patterns, 'outcomes': {}, 'outcome_times': {}
+            'patterns': patterns, 'outcomes': {}, 'outcome_times': {}, 'missed_horizons': []
         }
         learning['pending'].append(snapshot)
         learning['last_candle'][symbol] = now_candle
@@ -1744,15 +1777,20 @@ def update_learning_engine(symbol, candles, ratio, pressure, state):
 def learning_pattern_summary(learning):
     stats = {}
     for record in learning.get('records', []):
+        try:
+            entry_time = int(record.get('candle_time'))
+            ret = float(record.get('outcomes', {}).get('3600'))
+            outcome_time = int(record.get('outcome_times', {}).get('3600'))
+            if not math.isfinite(ret) or outcome_time != entry_time + 3600:
+                continue
+        except (TypeError, ValueError):
+            # سوابق قدیمی بدون زمان برچسب معتبر از آمار کنار گذاشته می‌شوند.
+            continue
         for pattern in record.get('patterns', []):
             name, direction = pattern.get('name'), pattern.get('direction')
-            if not name or direction == 'NEUTRAL':
+            if not name or direction not in ('BUY', 'SELL'):
                 continue
             bucket = stats.setdefault(name, {'n': 0, 'wins': 0, 'returns': []})
-            ret = record.get('outcomes', {}).get('3600')
-            if ret is None:
-                continue
-            ret = float(ret)
             bucket['n'] += 1
             bucket['returns'].append(ret if direction == 'BUY' else -ret)
             if (direction == 'BUY' and ret > 0) or (direction == 'SELL' and ret < 0):
