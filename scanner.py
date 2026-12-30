@@ -1649,6 +1649,54 @@ def detect_chart_patterns(candles):
     return unique
 
 
+def detect_shallow_pullback_patterns(candles, lookback=80, proximity=0.015):
+    """ویژگی آزمایشی: کوچک‌شدن اصلاح‌های متوالی هنگام نزدیک‌شدن به سطح مقابل."""
+    if len(candles) < 25:
+        return []
+
+    recent = candles[-lookback:]
+    highs, lows = [], []
+    for i in range(2, len(recent) - 2):
+        c = recent[i]
+        if all(c['high'] >= x['high'] for x in recent[i-2:i] + recent[i+1:i+3]):
+            highs.append((i, float(c['high'])))
+        if all(c['low'] <= x['low'] for x in recent[i-2:i] + recent[i+1:i+3]):
+            lows.append((i, float(c['low'])))
+
+    price = float(recent[-1]['close'])
+    found = []
+
+    # مقاومت: دو اصلاح نزولی پیاپی کوچک‌تر شوند و قیمت نزدیک آخرین سقف باشد.
+    if len(highs) >= 3:
+        h = highs[-3:]
+        pullbacks = []
+        for left, right in zip(h, h[1:]):
+            between = [low for idx, low in lows if left[0] < idx < right[0]]
+            if between:
+                pullbacks.append((left[1] - min(between)) / max(left[1], 1e-12))
+        near_resistance = 0 <= h[-1][1] - price <= h[-1][1] * proximity
+        rising_highs = h[1][1] >= h[0][1] * 0.995 and h[2][1] >= h[1][1] * 0.995
+        if (len(pullbacks) == 2 and near_resistance and rising_highs
+                and pullbacks[0] > 0 and pullbacks[1] < pullbacks[0] * 0.85):
+            found.append({'name': 'کاهش عمق اصلاح نزدیک مقاومت', 'direction': 'BUY'})
+
+    # حمایت: دو جهش اصلاحی پیاپی کوچک‌تر شوند و قیمت نزدیک آخرین کف باشد.
+    if len(lows) >= 3:
+        l = lows[-3:]
+        rebounds = []
+        for left, right in zip(l, l[1:]):
+            between = [high for idx, high in highs if left[0] < idx < right[0]]
+            if between:
+                rebounds.append((max(between) - left[1]) / max(left[1], 1e-12))
+        near_support = 0 <= price - l[-1][1] <= l[-1][1] * proximity
+        falling_lows = l[1][1] <= l[0][1] * 1.005 and l[2][1] <= l[1][1] * 1.005
+        if (len(rebounds) == 2 and near_support and falling_lows
+                and rebounds[0] > 0 and rebounds[1] < rebounds[0] * 0.85):
+            found.append({'name': 'کاهش عمق اصلاح نزدیک حمایت', 'direction': 'SELL'})
+
+    return found
+
+
 def learning_rsi(candles, period=14):
     if len(candles) < period + 1:
         return None
@@ -1687,6 +1735,8 @@ def update_learning_engine(symbol, candles, ratio, pressure, state):
     if not math.isfinite(price) or price <= 0:
         return [], learning
     patterns = detect_chart_patterns(candles)
+    # این ویژگی فقط وارد گزارش/یادگیری آزمایشی می‌شود و سیگنال اصلی را تغییر نمی‌دهد.
+    patterns.extend(detect_shallow_pullback_patterns(candles))
 
     # زمان هر نتیجه باید دقیقاً به کندل هدف برسد؛ قیمت دیرتر یا زودتر جایگزین نمی‌شود.
     candle_by_time = {int(c['time']): float(c['close']) for c in candles
