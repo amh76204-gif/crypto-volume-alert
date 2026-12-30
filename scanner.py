@@ -47,7 +47,10 @@ PIVOT_ALERT_GAP = 1800  # فاصله حداقل بین هشدارهای تکرا
 MIN_TARGET_DISTANCE_PERCENT = 0.6
 MIN_STOP_DISTANCE_PERCENT = 0.5
 MIN_REWARD_RISK = 1.5
-MIN_VALID_TRADES = 5
+# حداقل نمونه برای نمایش فشار؛ ۲۰ معامله همچنان فقط نمونه کوتاه‌مدت است.
+MIN_VALID_TRADES = 20
+# برای سیگنال‌های جهت‌دار، نمونه کوچک‌تر از ۳۰ معامله کافی نیست.
+MIN_SIGNAL_TRADES = 30
 MIN_SIGNAL_GAP = 1800
 MIN_CANDLE_CHANGE = 0.10
 OPPOSITE_SIGNAL_WINDOW = 7200
@@ -682,6 +685,12 @@ def trade_pressure(symbol):
         "buy_pressure": buy_val / total * 100,
         "sell_pressure": sell_val / total * 100,
         "trade_count": valid_count,
+        # سطح اطمینان فقط کیفیت همین نمونه را توصیف می‌کند، نه کل بازار.
+        "sample_confidence": (
+            "low" if valid_count < 30 else
+            "medium" if valid_count < 100 else "high"
+        ),
+        "one_sided_sample": buy_val == 0 or sell_val == 0,
     }
 
 
@@ -727,17 +736,18 @@ def is_valid_pressure(p):
 
 
 def volume_analysis(candles):
+    """نسبت حجم آخرین کندل بسته‌شده به میانه ۱۵ کندل قبلی؛ مقاوم‌تر به جهش‌های پرت."""
     if len(candles) < 16:
         return 0.0
 
-    recent = candles[-1]["volume"]
-    prev = [c["volume"] for c in candles[-16:-1]]
-    avg = sum(prev) / len(prev)
+    recent = float(candles[-1]["volume"])
+    previous = [float(c["volume"]) for c in candles[-16:-1]]
+    baseline = sorted(previous)[len(previous) // 2]
 
-    if avg <= 0:
+    if not math.isfinite(recent) or not math.isfinite(baseline) or baseline <= 0:
         return 0.0
 
-    return recent / avg
+    return max(0.0, recent / baseline)
 
 
 # ==========================================
@@ -863,8 +873,8 @@ def pressure_left_right_chart(pressure):
         "\u202c\n"
         f"{chart}\n"
         "\u202a"
-        f"🟢 ورود {buy_val:,.0f}"
-        f"                 🔴 خروج {sell_val:,.0f}"
+        f"🟢 خرید تهاجمیِ نمونه {buy_val:,.0f}"
+        f"                 🔴 فروش تهاجمیِ نمونه {sell_val:,.0f}"
         "\u202c\n"
         f"{status}"
     )
@@ -1141,37 +1151,41 @@ def detect_pre_dump(candles, pressure, ratio):
 
 
 def detect_suspicious_volume(candles, pressure, ratio):
-    if not is_valid_pressure(pressure) or ratio < SUSPICIOUS_VOL_RATIO:
+    """تشخیص جهش حجم؛ از نسبت حجم به‌تنهایی دستکاری یا سطح بحرانی نتیجه نمی‌گیرد."""
+    if not is_valid_pressure(pressure) or not math.isfinite(float(ratio)) or ratio < SUSPICIOUS_VOL_RATIO:
         return None
 
     current = candles[-1]
-    is_bullish = current["close"] >= current["open"]
-
     bp = pressure["buy_pressure"]
     sp = pressure["sell_pressure"]
     net = pressure["net"]
+    count = int(pressure.get("trade_count", 0))
+    imbalance = abs(bp - sp)
+    bullish_candle = current["close"] > current["open"]
+    bearish_candle = current["close"] < current["open"]
 
-    level = (
-        "بحرانی"
-        if ratio >= CRITICAL_VOL_RATIO
-        else "مشکوک"
-    )
-
-    if net > 0 and bp >= 60:
-        side = "🟢 فشار خرید احتمالی در معاملات دریافتی"
-    elif net < 0 and sp >= 60:
-        side = "🔴 فشار فروش احتمالی در معاملات دریافتی"
-    elif is_bullish and bp >= 50:
-        side = "🟢 فشار خرید احتمالی"
-    elif not is_bullish and sp >= 50:
-        side = "🔴 فشار فروش احتمالی"
+    # جهت فشار فقط وقتی گزارش می‌شود که عدم‌تعادل و جهت کندل هم‌سو باشند.
+    if net > 0 and bp >= 60 and bullish_candle:
+        side = "🟢 جهش حجم همراه با فشار خرید در نمونه معاملات"
+    elif net < 0 and sp >= 60 and bearish_candle:
+        side = "🔴 جهش حجم همراه با فشار فروش در نمونه معاملات"
     else:
-        side = "🟡 فشار خرید/فروش احتمالی"
+        side = "🟡 جهش حجم؛ جهت بازار تأیید نشده"
+
+    # بحرانی فقط با نمونه بزرگ‌تر و عدم‌تعادل قوی؛ ۲۰ معامله برای آن کافی نیست.
+    if ratio >= CRITICAL_VOL_RATIO and count >= 50 and imbalance >= 40:
+        level = "بسیار بالا"
+    elif ratio >= CRITICAL_VOL_RATIO:
+        level = "بالا؛ نیازمند تأیید نمونه بیشتر"
+    else:
+        level = "افزایش‌یافته"
 
     return {
         "level": level,
         "side": side,
-        "net_flow": net
+        "net_flow": net,
+        "trade_count": count,
+        "sample_confidence": pressure.get("sample_confidence", "low"),
     }
 
 
@@ -1392,11 +1406,11 @@ def make_combined_message(
     trade_msgs = [
         x for x in signals
         if x not in pivot_msgs and x not in pre_msgs
-        and not x.startswith(("⚠️ هشدار احتمالی:", "📊 حجم مشکوک"))
+        and not x.startswith(("⚠️ هشدار احتمالی:", "📊 حجم مشکوک", "⚠️ جهش حجم معاملات:"))
         and not x.startswith(("🛑 حد ضرر", "🎯 TP", "📊 سود/ریسک"))
     ]
     level_msgs = [x for x in signals if x.startswith(("🛑 حد ضرر", "🎯 TP", "📊 سود/ریسک"))]
-    suspicious_msgs = [x for x in signals if x.startswith(("⚠️ هشدار احتمالی:", "📊 حجم مشکوک"))]
+    suspicious_msgs = [x for x in signals if x.startswith(("⚠️ هشدار احتمالی:", "📊 حجم مشکوک", "⚠️ جهش حجم معاملات:"))]
 
     if pivot_msgs:
         lines.extend(["", "📌 هشدار حمایت/مقاومت"])
@@ -1435,15 +1449,26 @@ def make_combined_message(
             f"• ارزش فروش: {pressure['sell']:,.0f} تتر",
             f"• خالص خرید/فروش: {abs(pressure['net']):,.0f}{'-' if pressure['net'] < 0 else '+' if pressure['net'] > 0 else ''} تتر",
             f"• تعداد معاملات معتبر بررسی‌شده: {pressure['trade_count']}",
-            "(نمونه معاملات برگشتی API؛ لزوماً نماینده کل بازار نیست.)"
+            "(نمونه معاملات برگشتی API؛ لزوماً نماینده کل بازار نیست.)",
+            (
+                "• اطمینان نمونه: پایین؛ فقط هشدار تحلیلی، نه مبنای سیگنال جهت‌دار"
+                if pressure.get("sample_confidence") == "low" else
+                "• اطمینان نمونه: متوسط؛ نیازمند تأیید روند و کندل"
+                if pressure.get("sample_confidence") == "medium" else
+                "• اطمینان نمونه: بالاتر؛ همچنان محدود به داده همین API"
+            ),
+            (
+                "• هشدار کیفیت داده: در نمونه دریافت‌شده فقط یک سمت معامله ثبت شده است؛ صحت طبقه‌بندی سمت معاملات بررسی شود."
+                if pressure.get("one_sided_sample") else None
+            )
         ])
     else:
-        lines.extend(["", "⚖️ قدرت خرید و فروش: داده ناکافی (کمتر از ۵ معامله معتبر یا پاسخ نامعتبر API)"])
+        lines.extend(["", f"⚖️ قدرت خرید و فروش: داده ناکافی (کمتر از {MIN_VALID_TRADES} معامله معتبر یا پاسخ نامعتبر API)"])
 
     if suspicious_msgs:
-        lines.extend(["", "⚠️ هشدار حجم مشکوک"])
+        lines.extend(["", "⚠️ جهش حجم معاملات"])
         for item in suspicious_msgs:
-            item = item.replace("⚠️ هشدار احتمالی: ", "")
+            item = item.replace("⚠️ هشدار احتمالی: ", "").replace("⚠️ جهش حجم معاملات: ", "")
             if "فقط تحلیل" not in item:
                 item += " | فقط تحلیل — ورود نیست"
             lines.append("• " + item)
@@ -1704,7 +1729,7 @@ def learning_rsi(candles, period=14):
     gains = sum(max(x, 0.0) for x in changes) / period
     losses = sum(max(-x, 0.0) for x in changes) / period
     if losses == 0:
-        return 100.0
+        return 50.0 if gains == 0 else 100.0
     return 100.0 - (100.0 / (1.0 + gains / losses))
 
 
@@ -1737,6 +1762,12 @@ def update_learning_engine(symbol, candles, ratio, pressure, state):
     patterns = detect_chart_patterns(candles)
     # این ویژگی فقط وارد گزارش/یادگیری آزمایشی می‌شود و سیگنال اصلی را تغییر نمی‌دهد.
     patterns.extend(detect_shallow_pullback_patterns(candles))
+    directions = {p.get("direction") for p in patterns if p.get("direction") in ("BUY", "SELL")}
+    if directions == {"BUY", "SELL"}:
+        patterns.append({
+            "name": "تناقض الگوهای صعودی و نزولی؛ جهت نامشخص",
+            "direction": "NEUTRAL",
+        })
 
     # زمان هر نتیجه باید دقیقاً به کندل هدف برسد؛ قیمت دیرتر یا زودتر جایگزین نمی‌شود.
     candle_by_time = {int(c['time']): float(c['close']) for c in candles
@@ -1898,7 +1929,12 @@ def scan_market(market, state, news_items=None):
         symbol, candles, ratio, pressure, state
     )
 
-    if is_valid_pressure(pressure):
+    pressure_signal_ready = (
+        is_valid_pressure(pressure)
+        and int(pressure.get("trade_count", 0)) >= MIN_SIGNAL_TRADES
+    )
+
+    if pressure_signal_ready:
 
         # Swing
         swing = get_swing_signal(candles) if ratio >= 0.3 else None
@@ -1988,19 +2024,18 @@ def scan_market(market, state, news_items=None):
                 )
                 state_updates.append((key, now))
 
-        # حجم مشکوک
-        sus_vol = detect_suspicious_volume(candles, pressure, ratio)
-
-        if sus_vol:
-            key = symbol + "_SUSVOL"
-
-            if now - state.get(key, 0) >= MIN_SUSPICIOUS_GAP:
-                messages.append(
-                    f"⚠️ هشدار احتمالی: {sus_vol['side']} "
-                    f"| سطح: {sus_vol['level']} "
-                    f"| نسبت حجم: {ratio:.2f} برابر"
-                )
-                state_updates.append((key, now))
+    # جهش حجم یک هشدار توصیفی است و برای نمایش آن نمونه ۲۰تایی هم کافی است؛
+    # اما این هشدار به‌تنهایی جهت ورود/خروج یا دستکاری بازار را اثبات نمی‌کند.
+    sus_vol = detect_suspicious_volume(candles, pressure, ratio)
+    if sus_vol:
+        key = symbol + "_SUSVOL"
+        if now - state.get(key, 0) >= MIN_SUSPICIOUS_GAP:
+            messages.append(
+                f"⚠️ جهش حجم معاملات: {sus_vol['side']} "
+                f"| سطح: {sus_vol['level']} "
+                f"| نسبت حجم: {ratio:.2f} برابر"
+            )
+            state_updates.append((key, now))
 
     # خبر به‌تنهایی هشدار نمی‌سازد؛ فقط کنار هشدار تکنیکال ارسال می‌شود.
     if not messages:
