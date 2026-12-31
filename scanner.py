@@ -1380,6 +1380,116 @@ def calculate_targets_and_stop(candles, price, direction, swing_price):
 # ساخت پیام یکپارچه برای هر ارز
 # ==========================================
 
+def calculate_trade_decision(candles, pressure, ratio, patterns, ichimoku, pump, dump, pre_pump, pre_dump, news_items, learning):
+    """Combine existing technical, flow, volume, Ichimoku, pump/dump and news evidence."""
+    score = 0.0
+    reasons = []
+    valid_flow = (
+        is_valid_pressure(pressure)
+        and int(pressure.get("trade_count", 0)) >= MIN_SIGNAL_TRADES
+        and not pressure.get("one_sided_sample")
+        and pressure.get("sample_confidence") != "low"
+    )
+
+    # Pattern evidence; neutral patterns never create a directional vote.
+    history = {}
+    for record in learning.get("records", []):
+        try:
+            ret = float(record.get("outcomes", {}).get("3600"))
+        except (TypeError, ValueError):
+            continue
+        for item in record.get("patterns", []):
+            name, direction = item.get("name"), item.get("direction")
+            if name and direction in ("BUY", "SELL") and math.isfinite(ret):
+                bucket = history.setdefault((name, direction), [0, 0])
+                bucket[0] += 1
+                if (direction == "BUY" and ret > 0) or (direction == "SELL" and ret < 0):
+                    bucket[1] += 1
+
+    pattern_buy = pattern_sell = 0.0
+    for item in patterns or []:
+        direction = item.get("direction")
+        if direction not in ("BUY", "SELL"):
+            continue
+        weight = 1.0
+        samples, wins = history.get((item.get("name"), direction), (0, 0))
+        if samples >= LEARNING_MIN_PATTERN_SAMPLES:
+            # Historical hit-rate modestly adjusts, never dominates, the pattern vote.
+            accuracy = wins / samples
+            weight *= max(0.5, min(1.25, 0.5 + accuracy))
+        if direction == "BUY":
+            pattern_buy += weight
+        else:
+            pattern_sell += weight
+    if pattern_buy or pattern_sell:
+        score += max(-3.0, min(3.0, pattern_buy - pattern_sell))
+        reasons.append(f"الگوهای تکنیکال: {int(pattern_buy)} صعودی / {int(pattern_sell)} نزولی")
+
+    if valid_flow:
+        flow = (float(pressure["buy_pressure"]) - float(pressure["sell_pressure"])) / 20.0
+        score += max(-2.0, min(2.0, flow))
+        reasons.append(f"قدرت خریدار {pressure['buy_pressure']:.1f}٪ در برابر فروشنده {pressure['sell_pressure']:.1f}٪")
+    else:
+        reasons.append("قدرت خریدار/فروشنده: نمونه ناکافی یا یک‌طرفه؛ در جهت‌دهی سیگنال استفاده نشد")
+
+    if ratio >= 1.5:
+        candle = candles[-1]
+        body_move = percent_change(candle["open"], candle["close"])
+        volume_vote = max(-1.0, min(1.0, body_move / 2.0))
+        score += volume_vote
+        reasons.append(f"حجم {ratio:.2f} برابر؛ جهت کندل {'صعودی' if body_move > 0 else 'نزولی' if body_move < 0 else 'خنثی'}")
+    else:
+        reasons.append(f"حجم {ratio:.2f} برابر؛ تأیید حجمی قوی وجود ندارد")
+
+    if ichimoku:
+        event = ichimoku.get("event")
+        if event == "cross_up":
+            score += 1.25; reasons.append("تقاطع صعودی ایچیموکو")
+        elif event == "cross_down":
+            score -= 1.25; reasons.append("تقاطع نزولی ایچیموکو")
+        else:
+            reasons.append("تماس/هم‌پوشانی ایچیموکو؛ بدون رأی جهت‌دار")
+
+    if pump:
+        score += 1.0
+        reasons.append(f"الگوی پامپ شناسایی شد (+{pump['gain_pct']:.1f}٪)")
+    if dump:
+        score -= 1.0
+        reasons.append(f"الگوی دامپ شناسایی شد (-{dump['drop_pct']:.1f}٪)")
+    if pre_pump:
+        score += 0.5
+        reasons.append("شرایط پیش‌پامپ")
+    if pre_dump:
+        score -= 0.5
+        reasons.append("شرایط پیش‌دامپ")
+
+    news_score = 0
+    positive_terms = ("approval", "approved", "partnership", "launch", "adoption", "upgrade", "bullish", "突破", "inflow", "etf inflow")
+    negative_terms = ("hack", "exploit", "lawsuit", "ban", "delist", "outage", "security breach", "bearish", "investigation", "liquidation")
+    for item in news_items or []:
+        text_value = (item.get("search_text", "") + " " + item.get("title", "") + " " + item.get("summary", "")).lower()
+        pos = sum(term in text_value for term in positive_terms)
+        neg = sum(term in text_value for term in negative_terms)
+        news_score += (1 if pos > neg else -1 if neg > pos else 0)
+    if news_items:
+        score += max(-1.0, min(1.0, news_score * 0.5))
+        reasons.append(f"اخبار مرتبط تازه: {len(news_items)} مورد؛ اثر {'مثبت' if news_score > 0 else 'منفی' if news_score < 0 else 'نامشخص/خنثی'}")
+    else:
+        reasons.append("خبر مهم مرتبطی در فهرست خبرهای تازه پیدا نشد")
+
+    # No directional call without adequate two-sided flow data.
+    if not valid_flow:
+        decision = "WAIT"
+    elif score >= 2.0:
+        decision = "BUY"
+    elif score <= -2.0:
+        decision = "SELL"
+    else:
+        decision = "WAIT"
+    label = {"BUY": "🟢 خرید", "SELL": "🔴 فروش", "WAIT": "⚪ صبر"}[decision]
+    return {"direction": decision, "label": label, "score": score, "reasons": reasons}
+
+
 def make_combined_message(
     market,
     candles,
@@ -1387,7 +1497,8 @@ def make_combined_message(
     ratio,
     signals,
     ichimoku_info=None,
-    news_items=None
+    news_items=None,
+    decision_info=None
 ):
     price = candles[-1]["close"]
     tehran_tz = timezone(timedelta(hours=3, minutes=30))
@@ -1519,15 +1630,9 @@ def make_combined_message(
                 item += " | فقط تحلیل — ورود نیست"
             lines.append("• " + item)
 
-    if ichimoku_info:
-        event = ichimoku_info.get("event")
-        ichimoku_labels = {
-            "touch": "تنکان و کیجون مماس شده‌اند.",
-            "overlap": "تنکان و کیجون روی هم افتاده‌اند.",
-            "cross_up": "تقاطع رو به بالا 🟢",
-            "cross_down": "تقاطع رو به پایین 🔴",
-        }
-        lines.extend(["", "☁️ ایچیموکو", ichimoku_labels.get(event, "وضعیت ایچیموکو تغییر کرده است.")])
+    if decision_info:
+        lines.extend(["", "🧭 تصمیم نهایی ربات", decision_info["label"] + f"  | امتیاز: {decision_info['score']:+.2f}", "دلایل:"])
+        lines.extend("• " + reason for reason in decision_info.get("reasons", []))
 
     if news_items:
         lines.extend(["", "📰 اخبار فارسی"])
@@ -1540,7 +1645,7 @@ def make_combined_message(
 
 
 # ==========================================
-# موتور تحلیل نموداری و یادگیری؛ الگوهای تأییدشده در صدور سیگنال نیز بررسی می‌شوند.
+# موتور آزمایشی تحلیل نموداری و یادگیری (فقط گزارش؛ بدون دخالت در سیگنال‌ها)
 # ==========================================
 
 LEARNING_HORIZONS = (900, 3600, 14400, 86400)  # 15m, 1h, 4h, 24h
@@ -1645,25 +1750,20 @@ def detect_chart_patterns(candles):
         if h2[0] > h1[0] and l2[0] > l1[0]:
             dh = (h2[1]-h1[1])/max(h1[1], 1e-12)
             dl = (l2[1]-l1[1])/max(l1[1], 1e-12)
-            # مثلث‌ها: یک ضلع تقریباً افقی و ضلع دیگر متمایل است.
-            if abs(dh) <= 0.012 and dl > 0.012:
+            if dh < -0.008 and dl > 0.008:
+                found.append(('مثلث متقارن', 'NEUTRAL'))
+            elif abs(dh) <= 0.012 and dl > 0.012:
                 found.append(('مثلث صعودی', 'BUY'))
             elif dh < -0.012 and abs(dl) <= 0.012:
                 found.append(('مثلث نزولی', 'SELL'))
-            # دو ضلع همگرا با شیب مخالف، مثلث متقارن است؛ نه کنج.
-            elif dh < -0.008 and dl > 0.008:
-                found.append(('مثلث متقارن', 'NEUTRAL'))
-            # کنج‌ها دو ضلع هم‌جهت و همگرا دارند.
-            # در کنج صعودی، خط حمایت سریع‌تر بالا می‌آید؛ در کنج نزولی
-            # خط مقاومت سریع‌تر پایین می‌آید.
-            elif dh > 0.008 and dl > dh + 0.008:
-                found.append(('کنج صعودی', 'SELL'))
-            elif dl < -0.008 and dh < dl - 0.008:
-                found.append(('کنج نزولی', 'BUY'))
             elif dh > 0.012 and dl > 0.012 and abs(dh-dl) < 0.025:
                 found.append(('کانال صعودی', 'BUY'))
             elif dh < -0.012 and dl < -0.012 and abs(dh-dl) < 0.025:
                 found.append(('کانال نزولی', 'SELL'))
+            elif dh < -0.012 and dl > 0.012:
+                found.append(('کنج نزولی', 'BUY'))
+            elif dh > 0.012 and dl < -0.012:
+                found.append(('کنج صعودی', 'SELL'))
 
     # پرچم‌ها: حرکت تند قبلی و اصلاح کم‌دامنه مخالف
     if len(recent) >= 24:
@@ -1728,91 +1828,6 @@ def detect_chart_patterns(candles):
             seen.add(key)
             unique.append({'name': name, 'direction': direction})
     return unique
-
-
-def get_pattern_signal(patterns, candles, pressure, ratio):
-    """سیگنال الگو فقط با هم‌جهتی فشار معاملات و تأیید کندل بسته‌شده صادر می‌شود."""
-    if len(candles) < 3 or not is_valid_pressure(pressure):
-        return None
-    if int(pressure.get("trade_count", 0)) < MIN_SIGNAL_TRADES or ratio < 0.3:
-        return None
-
-    current, previous = candles[-1], candles[-2]
-    bullish_close = (
-        current["close"] > current["open"]
-        and current["close"] > previous["close"]
-        and percent_change(current["open"], current["close"]) >= MIN_CANDLE_CHANGE
-    )
-    bearish_close = (
-        current["close"] < current["open"]
-        and current["close"] < previous["close"]
-        and percent_change(current["open"], current["close"]) <= -MIN_CANDLE_CHANGE
-    )
-
-    # الگوهای ساختاری که از هندسه سقف/کف و خطوط روند استخراج می‌شوند.
-    structural_names = (
-        "مثلث", "کنج", "کانال", "پرچم", "مستطیل",
-        "سقف دوقلو", "کف دوقلو", "سقف سه‌قلو", "کف سه‌قلو",
-        "سر و شانه", "شکست", "پولبک", "کاهش عمق اصلاح"
-    )
-    directional = [
-        p for p in patterns
-        if p.get("direction") in ("BUY", "SELL")
-    ]
-
-    for direction in ("BUY", "SELL"):
-        pressure_ok = (
-            pressure["buy_pressure"] >= 58 and pressure["net"] > 0
-            if direction == "BUY" else
-            pressure["sell_pressure"] >= 58 and pressure["net"] < 0
-        )
-        candle_ok = bullish_close if direction == "BUY" else bearish_close
-        if not pressure_ok or not candle_ok:
-            continue
-
-        aligned = [p for p in directional if p.get("direction") == direction]
-        structural = [
-            p for p in aligned
-            if any(token in p.get("name", "") for token in structural_names)
-        ]
-        candle_patterns = [
-            p for p in aligned
-            if p not in structural
-        ]
-
-        # یک الگوی ساختاری به‌همراه تأیید کندل جاری کافی است؛
-        # الگوی کندلی به‌تنهایی فقط وقتی پذیرفته می‌شود که دو نشانه هم‌جهت باشد.
-        if structural or len(candle_patterns) >= 2:
-            names = []
-            for item in structural + candle_patterns:
-                name = item.get("name", "")
-                if name and name not in names:
-                    names.append(name)
-            return {
-                "direction": direction,
-                "patterns": names[:4],
-                "confirmation": "کلوز کندل و فشار معاملات هم‌جهت"
-            }
-    return None
-
-
-def pattern_swing_price(candles, direction):
-    """نزدیک‌ترین پیوت تأییدشده در سمت حدضرر را برای محاسبه ریسک برمی‌گرداند."""
-    swings = detect_swing_points(candles)
-    confirmed = [
-        p for p in swings
-        if len(candles) - 1 - p["index"] >= SWING_RIGHT
-    ]
-    wanted = "LOW" if direction == "BUY" else "HIGH"
-    price = candles[-1]["close"]
-    candidates = [
-        p for p in confirmed
-        if p["type"] == wanted
-        and (p["price"] < price if direction == "BUY" else p["price"] > price)
-    ]
-    if not candidates:
-        return None
-    return candidates[-1]["price"]
 
 
 def detect_shallow_pullback_patterns(candles, lookback=80, proximity=0.015):
@@ -1901,7 +1916,7 @@ def update_learning_engine(symbol, candles, ratio, pressure, state):
     if not math.isfinite(price) or price <= 0:
         return [], learning
     patterns = detect_chart_patterns(candles)
-    # الگوهای اصلاحی نیز به مجموعه الگوهای بررسی‌شونده برای تصمیم اضافه می‌شوند.
+    # این ویژگی فقط وارد گزارش/یادگیری آزمایشی می‌شود و سیگنال اصلی را تغییر نمی‌دهد.
     patterns.extend(detect_shallow_pullback_patterns(candles))
     directions = {p.get("direction") for p in patterns if p.get("direction") in ("BUY", "SELL")}
     if directions == {"BUY", "SELL"}:
@@ -2028,215 +2043,80 @@ def learning_pattern_summary(learning):
 def scan_market(market, state, news_items=None):
     symbol = market["symbol"]
     candles = get_candles(symbol)
-
     if len(candles) < 27:
         return
 
     price = candles[-1]["close"]
-
     if price <= 0:
         return
 
     ratio = volume_analysis(candles)
     now = time.time()
-
     messages = []
     state_updates = []
-    ichimoku_key = symbol + "_ICHIMOKU_TOUCH"
-    ichimoku_info = None
 
-    # هشدار مستقل نزدیک‌شدن به حمایت/مقاومت؛ به فشار خریدوفروش وابسته نیست.
+    # Keep existing support/resistance proximity alerts unchanged.
     for pivot_alert in get_pivot_proximity_alerts(candles, price, ratio):
         key = symbol + pivot_alert["key_suffix"]
         if now - state.get(key, 0) >= PIVOT_ALERT_GAP:
             messages.append(pivot_alert["message"])
             state_updates.append((key, now))
 
-    # ایچیموکو مستقل از فشار خرید و فروش
-    ichimoku = detect_ichimoku_touch(candles)
-
-    if ichimoku and ratio >= 0.3:
-        if not state.get(ichimoku_key, False):
-            ichimoku_info = ichimoku
-
-            ichimoku_info = dict(ichimoku)
-            state_updates.append((ichimoku_key, True))
-    else:
-        state[ichimoku_key] = False
-
-    # سایر تحلیل‌ها به فشار معتبر نیاز دارند
     pressure = trade_pressure(symbol)
     chart_patterns, learning_data = update_learning_engine(
         symbol, candles, ratio, pressure, state
     )
 
-    pressure_signal_ready = (
-        is_valid_pressure(pressure)
-        and int(pressure.get("trade_count", 0)) >= MIN_SIGNAL_TRADES
-    )
+    # These detectors are inputs to the single decision, not standalone Telegram alerts.
+    ichimoku = detect_ichimoku_touch(candles)
+    pump = detect_pump(candles, ratio, pressure)
+    dump = detect_dump(candles, ratio, pressure)
+    pre_pump = detect_pre_pump(candles, pressure, ratio)
+    pre_dump = detect_pre_dump(candles, pressure, ratio)
 
-    if pressure_signal_ready:
+    # Keep the existing swing calculation as an additional technical input.
+    swing = get_swing_signal(candles) if ratio >= 0.3 else None
+    if swing and is_valid_pressure(pressure):
+        if swing["direction"] == "BUY" and (pressure["buy_pressure"] < 55 or pressure["net"] <= 0):
+            swing = None
+        elif swing["direction"] == "SELL" and (pressure["sell_pressure"] < 55 or pressure["net"] >= 0):
+            swing = None
+    if swing:
+        chart_patterns = list(chart_patterns or []) + [{
+            "name": "سیگنال سقف/کف نوسانی", "direction": swing["direction"]
+        }]
 
-        # Swing
-        swing = get_swing_signal(candles) if ratio >= 0.3 else None
-        if swing and swing["direction"] == "BUY":
-            if pressure["buy_pressure"] < 55 or pressure["net"] <= 0:
-                swing = None
-        elif swing and swing["direction"] == "SELL":
-            if pressure["sell_pressure"] < 55 or pressure["net"] >= 0:
-                swing = None
-
-        if swing:
-            direction = swing["direction"]
-            key = symbol + "_SWING_" + direction
-
-            if (
-                now - state.get(key, 0) >= MIN_SIGNAL_GAP
-                and not has_recent_opposite_signal(
-                    symbol,
-                    direction,
-                    state
-                )
-            ):
-                levels = calculate_targets_and_stop(
-                    candles, price, direction, swing["swing_price"]
-                )
-                levels_text = format_swing_levels(levels, price, direction) if levels else ""
-                if levels_text:
-                    messages.append(
-                        f"سقف/کف: {swing['swing_type']} "
-                        f"| جهت: {'خرید 🟢' if direction == 'BUY' else 'فروش 🔴'} "
-                        f"| فاصله: {swing['distance_pct']:.2f}٪"
-                    )
-                    messages.extend(levels_text.split("\n"))
-                    first_target = levels["targets"][0]
-                    messages.append(f"📊 سود/ریسک مرجع: {first_target['rr']:.2f}")
-                    state_updates.append((key, now))
-
-        # سیگنال الگوهای کندلی و نموداری؛ فقط با تأیید هم‌جهت کندل بسته‌شده و فشار معتبر.
-        pattern_signal = get_pattern_signal(chart_patterns, candles, pressure, ratio)
-        if pattern_signal:
-            direction = pattern_signal["direction"]
-            key = symbol + "_PATTERN_" + direction
-            if (
-                now - state.get(key, 0) >= MIN_SIGNAL_GAP
-                and not has_recent_opposite_signal(symbol, direction, state)
-            ):
-                swing_price = pattern_swing_price(candles, direction)
-                levels = (
-                    calculate_targets_and_stop(candles, price, direction, swing_price)
-                    if swing_price is not None else None
-                )
-                levels_text = format_swing_levels(levels, price, direction) if levels else ""
-                if levels_text:
-                    label = "خرید 🟢" if direction == "BUY" else "فروش 🔴"
-                    names = "، ".join(pattern_signal["patterns"])
-                    messages.append(
-                        f"📐 سیگنال الگو {label} | الگوها: {names} "
-                        f"| تأیید: {pattern_signal['confirmation']}"
-                    )
-                    messages.extend(levels_text.split("\\n"))
-                    first_target = levels["targets"][0]
-                    messages.append(f"📊 سود/ریسک مرجع: {first_target['rr']:.2f}")
-                    state_updates.append((key, now))
-
-        # Pump
-        pump = detect_pump(candles, ratio, pressure)
-
-        if pump:
-            key = symbol + "_PUMP"
-
-            if now - state.get(key, 0) >= MIN_PUMP_DUMP_GAP:
-                messages.append(
-                    f"🚀 پامپ: رشد {pump['gain_pct']:.2f}٪ "
-                    f"| شدت: {pump['severity']}"
-                )
-                state_updates.append((key, now))
-
-        # Dump
-        dump = detect_dump(candles, ratio, pressure)
-
-        if dump:
-            key = symbol + "_DUMP"
-
-            if now - state.get(key, 0) >= MIN_PUMP_DUMP_GAP:
-                messages.append(
-                    f"📉 دامپ: افت {dump['drop_pct']:.2f}٪ "
-                    f"| شدت: {dump['severity']}"
-                )
-                state_updates.append((key, now))
-
-        # Pre-Pump
-        pre_pump = detect_pre_pump(candles, pressure, ratio)
-
-        if pre_pump:
-            key = symbol + "_PRE_PUMP"
-
-            if now - state.get(key, 0) >= MIN_PRE_GAP:
-                messages.append(
-                    f"⚡ احتمال قبل از پامپ "
-                    f"| امتیاز شرایط: {pre_pump['confidence']} از ۱۰۰ (آماری/تضمینی نیست)"
-                )
-                state_updates.append((key, now))
-
-        # Pre-Dump
-        pre_dump = detect_pre_dump(candles, pressure, ratio)
-
-        if pre_dump:
-            key = symbol + "_PRE_DUMP"
-
-            if now - state.get(key, 0) >= MIN_PRE_GAP:
-                messages.append(
-                    f"⚡ احتمال قبل از دامپ "
-                    f"| امتیاز شرایط: {pre_dump['confidence']} از ۱۰۰ (آماری/تضمینی نیست)"
-                )
-                state_updates.append((key, now))
-
-    # جهش حجم یک هشدار توصیفی است و برای نمایش آن نمونه ۲۰تایی هم کافی است؛
-    # اما این هشدار به‌تنهایی جهت ورود/خروج یا دستکاری بازار را اثبات نمی‌کند.
+    # Descriptive suspicious-volume alert remains separate; it does not set direction alone.
     sus_vol = detect_suspicious_volume(candles, pressure, ratio)
     if sus_vol:
         key = symbol + "_SUSVOL"
         if now - state.get(key, 0) >= MIN_SUSPICIOUS_GAP:
             messages.append(
                 f"⚠️ جهش حجم معاملات: {sus_vol['side']} "
-                f"| سطح: {sus_vol['level']} "
-                f"| نسبت حجم: {ratio:.2f} برابر"
+                f"| سطح: {sus_vol['level']} | نسبت حجم: {ratio:.2f} برابر"
             )
             state_updates.append((key, now))
 
-    # خبر به‌تنهایی هشدار نمی‌سازد؛ فقط کنار هشدار تکنیکال ارسال می‌شود.
-    if not messages:
+    relevant_news, news_state_updates = get_relevant_news(
+        market, news_items or [], state
+    )
+    decision = calculate_trade_decision(
+        candles, pressure, ratio, chart_patterns, ichimoku,
+        pump, dump, pre_pump, pre_dump, relevant_news, learning_data
+    )
+
+    # A coin is sent when it has a current alert, relevant news, or a directional/decision-worthy setup.
+    if not messages and not relevant_news and decision["direction"] == "WAIT":
         return
 
-    relevant_news, news_state_updates = get_relevant_news(
-        market,
-        news_items or [],
-        state
-    )
-
-    # ساخت یک پیام برای تمام هشدارهای همین ارز؛ الگوها فقط گزارش آزمایشی‌اند.
     message = make_combined_message(
-        market,
-        candles,
-        pressure,
-        ratio,
-        messages,
-        ichimoku_info=ichimoku_info,
-        news_items=relevant_news
+        market, candles, pressure, ratio, messages,
+        ichimoku_info=None, news_items=relevant_news,
+        decision_info=decision
     )
 
-    if chart_patterns:
-        pattern_lines = ["", "🧪 الگوهای نموداری آزمایشی (بدون دخالت در سیگنال):"]
-        for pattern in chart_patterns:
-            direction_label = {'BUY': 'تمایل صعودی', 'SELL': 'تمایل نزولی', 'NEUTRAL': 'خنثی'}.get(pattern['direction'], 'نامشخص')
-            pattern_lines.append(f"• {pattern['name']} — {direction_label}")
-        message += "\n" + "\n".join(pattern_lines)
-
-    learned_lines = learning_pattern_summary(learning_data)
-    if learned_lines:
-        message += "\n\n📚 آمار یادگیری الگوها (نمونه‌های تکمیل‌شده، افق ۱ ساعت):\n" + "\n".join(learned_lines[:5])
-
+    # The learning engine and its historical records remain active; only its verbose
+    # per-coin pattern dump/statistics are omitted from Telegram as requested.
     if send_telegram(message):
         for key, value in state_updates + news_state_updates:
             state[key] = value
