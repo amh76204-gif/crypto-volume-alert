@@ -1380,6 +1380,34 @@ def calculate_targets_and_stop(candles, price, direction, swing_price):
 # ساخت پیام یکپارچه برای هر ارز
 # ==========================================
 
+
+def detect_edge_reversal(candles, tolerance_pct=0.65):
+    """برگشت نزدیک حمایت/مقاومت؛ با کندل بسته‌شده و سطوح پیوت تأییدشده."""
+    if len(candles) < 20:
+        return None
+    price = float(candles[-1]["close"])
+    current, previous = candles[-1], candles[-2]
+    levels = get_levels(candles, price)
+    if price <= 0:
+        return None
+
+    if levels["supports"]:
+        support = levels["supports"][0]
+        distance = abs(percent_change(support, price))
+        if (distance <= tolerance_pct and current["close"] > current["open"]
+                and current["close"] > previous["close"]):
+            return {"direction": "BUY", "level": support, "distance_pct": distance,
+                    "name": "برگشت از حمایت"}
+    if levels["resistances"]:
+        resistance = levels["resistances"][0]
+        distance = abs(percent_change(price, resistance))
+        if (distance <= tolerance_pct and current["close"] < current["open"]
+                and current["close"] < previous["close"]):
+            return {"direction": "SELL", "level": resistance, "distance_pct": distance,
+                    "name": "برگشت از مقاومت"}
+    return None
+
+
 def calculate_trade_decision(candles, pressure, ratio, patterns, ichimoku, pump, dump, pre_pump, pre_dump, news_items, learning):
     """امتیازدهی یکپارچه؛ همه ورودی‌ها در تصمیم دخیل‌اند، بدون هشدار مستقل."""
     score = 0.0
@@ -1427,6 +1455,14 @@ def calculate_trade_decision(candles, pressure, ratio, patterns, ichimoku, pump,
             weight *= max(0.5, min(1.35, 0.5 + accuracy))
         pattern_delta += weight if direction == "BUY" else -weight
     score += max(-2.5, min(2.5, pattern_delta))
+
+    edge_setup = detect_edge_reversal(candles)
+    if edge_setup:
+        score += 0.85 if edge_setup["direction"] == "BUY" else -0.85
+        reasons.append(
+            f"{edge_setup['name']} در فاصله {edge_setup['distance_pct']:.2f}٪ "
+            f"از سطح {fmt_price(edge_setup['level'])}"
+        )
 
     if flow_valid:
         flow = (float(pressure["buy_pressure"]) - float(pressure["sell_pressure"])) / 25.0
@@ -1489,7 +1525,15 @@ def calculate_trade_decision(candles, pressure, ratio, patterns, ichimoku, pump,
     else:
         decision = "WAIT"
     label = {"BUY": "🟢 خرید", "SELL": "🔴 فروش", "WAIT": "⚪ صبر"}[decision]
-    return {"direction": decision, "label": label, "score": score, "reasons": reasons}
+    confidence_pct = min(95, max(5, 50 + abs(score) * 11))
+    pattern_names = [item.get("name", "") for item in (patterns or [])
+                     if item.get("name") and item.get("direction") in ("BUY", "SELL")]
+    return {
+        "direction": decision, "label": label, "score": score,
+        "confidence_pct": round(confidence_pct),
+        "reasons": reasons, "patterns": list(dict.fromkeys(pattern_names))[:8],
+        "edge_setup": edge_setup,
+    }
 
 
 def make_combined_message(
@@ -1567,7 +1611,20 @@ def make_combined_message(
         lines.extend(["", f"⚖️ قدرت خرید و فروش: داده ناکافی (کمتر از {MIN_VALID_TRADES} معامله معتبر یا پاسخ نامعتبر API)"])
 
     if decision_info:
-        lines.extend(["", "🧭 تصمیم نهایی ربات", decision_info["label"] + f"  | امتیاز: {decision_info['score']:+.2f}", "دلایل:"])
+        lines.extend([
+            "", "🧭 تصمیم نهایی ربات",
+            decision_info["label"] + f"  | امتیاز: {decision_info['score']:+.2f}",
+            f"📊 برآورد اطمینان الگوریتم: {decision_info.get('confidence_pct', 50)}٪",
+        ])
+        if decision_info.get("patterns"):
+            lines.append("🔎 الگوهای مؤثر: " + "، ".join(decision_info["patterns"]))
+        if decision_info.get("trade_levels"):
+            level_text = format_swing_levels(
+                decision_info["trade_levels"], price, decision_info["direction"]
+            )
+            if level_text:
+                lines.extend(["", "📐 مدیریت معامله پیشنهادی", level_text])
+        lines.append("دلایل:")
         lines.extend("• " + reason for reason in decision_info.get("reasons", []))
 
     if news_items:
@@ -1639,6 +1696,110 @@ def detect_candlestick_patterns(candles):
             and last["close"] <= midpoint):
         found.append({"name": "ستاره شامگاهی", "direction": "SELL"})
 
+    return found
+
+
+
+def _linear_slope(points):
+    """شیب خط رگرسیون ساده برای نقاط (index, price)."""
+    if len(points) < 2:
+        return 0.0
+    xs = [float(p[0]) for p in points]
+    ys = [float(p[1]) for p in points]
+    xm = sum(xs) / len(xs)
+    ym = sum(ys) / len(ys)
+    denom = sum((x - xm) ** 2 for x in xs)
+    return sum((x - xm) * (y - ym) for x, y in zip(xs, ys)) / denom if denom else 0.0
+
+
+def detect_channel_structure(candles, lookback=90):
+    """
+    تشخیص کانال با چند پیوت تأییدشده؛ فقط وقتی قیمت به مرز کانال نزدیک
+    و کندل بسته‌شده نشانه برگشت داشته باشد، جهت معاملاتی می‌دهد.
+    """
+    if len(candles) < 30:
+        return []
+    recent = candles[-lookback:]
+    highs, lows = [], []
+    for i in range(2, len(recent) - 2):
+        c = recent[i]
+        neighbours = recent[i-2:i] + recent[i+1:i+3]
+        if all(c["high"] >= x["high"] for x in neighbours):
+            highs.append((i, float(c["high"])))
+        if all(c["low"] <= x["low"] for x in neighbours):
+            lows.append((i, float(c["low"])))
+    if len(highs) < 3 or len(lows) < 3:
+        return []
+
+    hp, lp = highs[-4:], lows[-4:]
+    hs, ls = _linear_slope(hp), _linear_slope(lp)
+    price = float(recent[-1]["close"])
+    idx = len(recent) - 1
+    hline = sum(y - hs*x for x, y in hp) / len(hp) + hs*idx
+    lline = sum(y - ls*x for x, y in lp) / len(lp) + ls*idx
+    width = hline - lline
+    if width <= 0 or price <= 0:
+        return []
+
+    # کانال فقط وقتی معتبر است که دو مرز هم‌جهت و شیب نسبی نزدیک باشند.
+    avg_price = max(price, 1e-12)
+    parallel = abs(hs - ls) / avg_price <= 0.0008
+    same_direction = hs * ls > 0
+    if not (parallel and same_direction):
+        return []
+
+    current = recent[-1]
+    near_low = (price - lline) / avg_price <= 0.0045
+    near_high = (hline - price) / avg_price <= 0.0045
+    bullish_reversal = current["close"] > current["open"] and current["close"] > recent[-2]["close"]
+    bearish_reversal = current["close"] < current["open"] and current["close"] < recent[-2]["close"]
+
+    if hs > 0:
+        name = "کانال صعودی"
+    else:
+        name = "کانال نزولی"
+
+    result = [(name, "NEUTRAL")]
+    if near_low and bullish_reversal:
+        result.append(("برگشت تأییدشده از کف " + name, "BUY"))
+    if near_high and bearish_reversal:
+        result.append(("برگشت تأییدشده از سقف " + name, "SELL"))
+    return result
+
+
+def detect_rsi_divergence(candles, lookback=70, period=14):
+    """واگرایی ساده RSI روی دو پیوت اخیر؛ به‌تنهایی سیگنال قطعی نیست."""
+    if len(candles) < period + 18:
+        return []
+    recent = candles[-lookback:]
+    closes = [float(c["close"]) for c in recent]
+    rsi_values = [None] * len(closes)
+    for i in range(period, len(closes)):
+        changes = [closes[j] - closes[j-1] for j in range(i-period+1, i+1)]
+        gains = sum(max(v, 0.0) for v in changes) / period
+        losses = sum(max(-v, 0.0) for v in changes) / period
+        rsi_values[i] = 50.0 if gains == losses == 0 else (
+            100.0 if losses == 0 else 100.0 - 100.0 / (1.0 + gains / losses)
+        )
+
+    lows, highs = [], []
+    for i in range(2, len(recent)-2):
+        c = recent[i]
+        neighbours = recent[i-2:i] + recent[i+1:i+3]
+        if all(c["low"] <= x["low"] for x in neighbours) and rsi_values[i] is not None:
+            lows.append((i, float(c["low"]), rsi_values[i]))
+        if all(c["high"] >= x["high"] for x in neighbours) and rsi_values[i] is not None:
+            highs.append((i, float(c["high"]), rsi_values[i]))
+
+    found = []
+    if len(lows) >= 2:
+        a, b = lows[-2:]
+        if b[0] - a[0] >= 4 and b[1] < a[1] * 0.997 and b[2] > a[2] + 3:
+            found.append(("واگرایی مثبت RSI", "BUY"))
+    if len(highs) >= 2:
+        a, b = highs[-2:]
+        if b[0] - a[0] >= 4 and b[1] > a[1] * 1.003 and b[2] < a[2] - 3:
+            found.append(("واگرایی منفی RSI", "SELL"))
     return found
 
 
@@ -1766,6 +1927,10 @@ def detect_chart_patterns(candles):
             (name, direction) for name, direction in found
             if name not in ("سقف دوقلو", "کف دوقلو", "سقف سه‌قلو", "کف سه‌قلو")
         ]
+
+    # ساختار کانال و واگرایی RSI به‌عنوان تأییدهای مستقل اضافه می‌شوند.
+    found.extend(detect_channel_structure(candles))
+    found.extend(detect_rsi_divergence(candles))
 
     # حذف تکرارها با حفظ ترتیب
     unique = []
@@ -2022,6 +2187,24 @@ def scan_market(market, state, news_items=None):
     pre_pump = detect_pre_pump(candles, pressure, ratio)
     pre_dump = detect_pre_dump(candles, pressure, ratio)
 
+    # هشدارهای پیش‌نگر جدا از سیگنال خرید/فروش قطعی نگه داشته می‌شوند.
+    for event_name, event_data, text_value in (
+        ("PRE_PUMP", pre_pump,
+         f"🟡 هشدار زودهنگام احتمال پامپ | اطمینان الگوریتم: {pre_pump.get('confidence', 0)}٪ | نسبت حجم: {ratio:.2f} برابر" if pre_pump else ""),
+        ("PRE_DUMP", pre_dump,
+         f"🟠 هشدار زودهنگام احتمال دامپ | اطمینان الگوریتم: {pre_dump.get('confidence', 0)}٪ | نسبت حجم: {ratio:.2f} برابر" if pre_dump else ""),
+        ("PUMP", pump,
+         f"🚀 پامپ تأییدشده بر اساس حرکت قیمت/حجم | رشد: {pump.get('gain_pct', 0):.2f}٪ | شدت: {pump.get('severity', '')}" if pump else ""),
+        ("DUMP", dump,
+         f"🧨 دامپ تأییدشده بر اساس حرکت قیمت/حجم | افت: {dump.get('drop_pct', 0):.2f}٪ | شدت: {dump.get('severity', '')}" if dump else ""),
+    ):
+        if event_data:
+            gap = MIN_PRE_GAP if event_name.startswith("PRE_") else MIN_PUMP_DUMP_GAP
+            key = symbol + "_" + event_name
+            if now - state.get(key, 0) >= gap:
+                messages.append(text_value)
+                state_updates.append((key, now))
+
     # Keep the existing swing calculation as an additional technical input.
     swing = get_swing_signal(candles) if ratio >= 0.3 else None
     if swing and is_valid_pressure(pressure):
@@ -2052,6 +2235,22 @@ def scan_market(market, state, news_items=None):
         candles, pressure, ratio, chart_patterns, ichimoku,
         pump, dump, pre_pump, pre_dump, relevant_news, learning_data
     )
+
+    # حد ضرر و اهداف فقط در صورت وجود ساختار پیوت معتبر و نسبت سود به زیان کافی درج می‌شوند.
+    if decision["direction"] == "BUY":
+        candidate = get_levels(candles, price)["supports"]
+        swing_price = candidate[0] if candidate else None
+    elif decision["direction"] == "SELL":
+        candidate = get_levels(candles, price)["resistances"]
+        swing_price = candidate[0] if candidate else None
+    else:
+        swing_price = None
+    if swing_price is not None:
+        trade_levels = calculate_targets_and_stop(
+            candles, price, decision["direction"], swing_price
+        )
+        if trade_levels:
+            decision["trade_levels"] = trade_levels
 
     # A coin is sent when it has a current alert, relevant news, or a directional/decision-worthy setup.
     if not messages and not relevant_news and decision["direction"] == "WAIT":
