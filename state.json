@@ -552,7 +552,7 @@
   "pump-usdt_ICHIMOKU_TOUCH": false,
   "near-usdt_ICHIMOKU_TOUCH": false,
   "gram-usdt_ICHIMOKU_TOUCH": false,
-  "trx-usdt_ICHIMOKU_TOUCH": true,
+  "trx-usdt_ICHIMOKU_TOUCH": false,
   "strk-usdt_ICHIMOKU_TOUCH": false,
   "ada-usdt_ICHIMOKU_TOUCH": false,
   "1m_pepe-usdt_ICHIMOKU_TOUCH": false,
@@ -600,14 +600,14 @@
   "super-usdt_PIVOT_SUPPORT": 1798273752.0119498,
   "super-usdt_PIVOT_RESISTANCE": 1798273752.0119498,
   "gram-usdt_PIVOT_SUPPORT": 1798709401.611094,
-  "gram-usdt_PIVOT_RESISTANCE": 1798706407.5547965,
+  "gram-usdt_PIVOT_RESISTANCE": 1798712216.68714,
   "bnb-usdt_PIVOT_SUPPORT": 1798707008.9072502,
   "bnb-usdt_PIVOT_RESISTANCE": 1798666757.8557227,
   "xaut-usdt_PIVOT_SUPPORT": 1798699068.519473,
   "xaut-usdt_PIVOT_RESISTANCE": 1798699068.519473,
   "dogs-usdt_PIVOT_SUPPORT": 1798630032.7521877,
   "dogs-usdt_PIVOT_RESISTANCE": 1798469015.5839589,
-  "trx-usdt_PIVOT_SUPPORT": 1798709378.5523663,
+  "trx-usdt_PIVOT_SUPPORT": 1798712202.418423,
   "pump-usdt_PIVOT_SUPPORT": 1798466174.9898088,
   "pump-usdt_PIVOT_RESISTANCE": 1798251192.7039175,
   "ada-usdt_PIVOT_SUPPORT": 1798461122.4693952,
@@ -659,7 +659,7 @@
   "NEWS_HOME_545fb9e68f061a7c": true,
   "uni-usdt_PIVOT_SUPPORT": 1798462682.9974644,
   "uni-usdt_PIVOT_RESISTANCE": 1798447843.5049326,
-  "uni-usdt_SUSVOL": 1798707020.8622427,
+  "uni-usdt_SUSVOL": 1798712213.7928588,
   "NEWS_BTC_2bb23fc0b6349d6b": true,
   "NEWS_BTC_7fc5f565544efc58": true,
   "NEWS_BTC_84a6696dfb14c4bb": true,
@@ -705,7 +705,7 @@
   "paxg-usdt_SUSVOL": 1798699092.0922394,
   "hype-usdt_PIVOT_SUPPORT": 1798707038.025053,
   "hype-usdt_SUSVOL": 1798709410.0385606,
-  "bank-usdt_SUSVOL": 1798706405.6080532,
+  "bank-usdt_SUSVOL": 1798712222.3314538,
   "strk-usdt_PRE_PUMP": 1798471777.2493384,
   "prom-usdt_ICHIMOKU_TOUCH": false,
   "link-usdt_SUSVOL": 1798709404.242079,
@@ -3848,49 +3848,6 @@
         }
       },
       {
-        "symbol": "x-usdt",
-        "candle_time": 1798575000,
-        "timestamp": 1798575548,
-        "entry": 3.42e-06,
-        "volume_ratio": 0.0,
-        "buy_pressure": 83.4901,
-        "sell_pressure": 16.5099,
-        "rsi_14": 8.3333,
-        "ichimoku_event": null,
-        "supports": [],
-        "resistances": [],
-        "fibonacci_80_candles": {
-          "0.236": 3.494e-06,
-          "0.382": 3.478e-06,
-          "0.5": 3.465e-06,
-          "0.618": 3.452e-06,
-          "0.786": 3.4335e-06
-        },
-        "candlestick_patterns": [
-          {
-            "name": "دوجی",
-            "direction": "NEUTRAL"
-          }
-        ],
-        "patterns": [
-          {
-            "name": "مستطیل یا کانال افقی",
-            "direction": "NEUTRAL"
-          },
-          {
-            "name": "دوجی",
-            "direction": "NEUTRAL"
-          }
-        ],
-        "outcomes": {},
-        "outcome_times": {},
-        "missed_horizons": [
-          "900",
-          "3600",
-          "14400"
-        ]
-      },
-      {
         "symbol": "zil-usdt",
         "candle_time": 1798575000,
         "timestamp": 1798575598,
@@ -3980,49 +3937,6 @@
         "missed_horizons": [
           "900",
           "3600"
-        ]
-      },
-      {
-        "symbol": "x-usdt",
-        "candle_time": 1798577700,
-        "timestamp": 1798578014,
-        "entry": 3.42e-06,
-        "volume_ratio": 0.0,
-        "buy_pressure": 83.4901,
-        "sell_pressure": 16.5099,
-        "rsi_14": 100.0,
-        "ichimoku_event": null,
-        "supports": [],
-        "resistances": [],
-        "fibonacci_80_candles": {
-          "0.236": 3.494e-06,
-          "0.382": 3.478e-06,
-          "0.5": 3.465e-06,
-          "0.618": 3.452e-06,
-          "0.786": 3.4335e-06
-        },
-        "candlestick_patterns": [
-          {
-            "name": "دوجی",
-            "direction": "NEUTRAL"
-          }
-        ],
-        "patterns": [
-          {
-            "name": "مستطیل یا کانال افقی",
-            "direction": "NEUTRAL"
-          },
-          {
-            "name": "دوجی",
-            "direction": "NEUTRAL"
-          }
-        ],
-        "outcomes": {},
-        "outcome_times": {},
-        "missed_horizons": [
-          "900",
-          "3600",
-          "14400"
         ]
       },
       {
@@ -7595,681 +7509,6 @@
         "missed_horizons": []
       },
       {
-        "symbol": "aave-usdt",
-        "candle_time": 1798622100,
-        "timestamp": 1798622432,
-        "entry": 93.1,
-        "volume_ratio": 0.73643,
-        "buy_pressure": 1.9373,
-        "sell_pressure": 98.0627,
-        "rsi_14": 69.1011,
-        "ichimoku_event": null,
-        "supports": [],
-        "resistances": [],
-        "fibonacci_80_candles": {
-          "0.236": 92.57444,
-          "0.382": 92.03278,
-          "0.5": 91.595,
-          "0.618": 91.15722,
-          "0.786": 90.53394
-        },
-        "candlestick_patterns": [
-          {
-            "name": "دوجی",
-            "direction": "NEUTRAL"
-          },
-          {
-            "name": "ستاره ثاقب",
-            "direction": "SELL"
-          }
-        ],
-        "patterns": [
-          {
-            "name": "مستطیل یا کانال افقی",
-            "direction": "NEUTRAL"
-          },
-          {
-            "name": "دوجی",
-            "direction": "NEUTRAL"
-          },
-          {
-            "name": "ستاره ثاقب",
-            "direction": "SELL"
-          }
-        ],
-        "outcomes": {
-          "900": 0.0,
-          "3600": -0.075188,
-          "14400": 0.870032
-        },
-        "outcome_times": {
-          "900": 1798623000,
-          "3600": 1798625700,
-          "14400": 1798636500
-        },
-        "missed_horizons": []
-      },
-      {
-        "symbol": "not-usdt",
-        "candle_time": 1798624800,
-        "timestamp": 1798625178,
-        "entry": 0.0002765,
-        "volume_ratio": 0.21578,
-        "buy_pressure": 65.0844,
-        "sell_pressure": 34.9156,
-        "rsi_14": 75.8621,
-        "ichimoku_event": null,
-        "supports": [],
-        "resistances": [],
-        "fibonacci_80_candles": {
-          "0.236": 0.000276348,
-          "0.382": 0.000275326,
-          "0.5": 0.0002745,
-          "0.618": 0.000273674,
-          "0.786": 0.000272498
-        },
-        "candlestick_patterns": [
-          {
-            "name": "پوشای صعودی",
-            "direction": "BUY"
-          }
-        ],
-        "patterns": [
-          {
-            "name": "مستطیل یا کانال افقی",
-            "direction": "NEUTRAL"
-          },
-          {
-            "name": "پوشای صعودی",
-            "direction": "BUY"
-          }
-        ],
-        "outcomes": {
-          "900": 0.0,
-          "3600": -0.325497,
-          "14400": 0.542495
-        },
-        "outcome_times": {
-          "900": 1798625700,
-          "3600": 1798628400,
-          "14400": 1798639200
-        },
-        "missed_horizons": []
-      },
-      {
-        "symbol": "dexe-usdt",
-        "candle_time": 1798624800,
-        "timestamp": 1798625180,
-        "entry": 0.836,
-        "volume_ratio": 0.0,
-        "buy_pressure": 50.1166,
-        "sell_pressure": 49.8834,
-        "rsi_14": 33.3333,
-        "ichimoku_event": null,
-        "supports": [],
-        "resistances": [],
-        "fibonacci_80_candles": {
-          "0.236": 0.835044,
-          "0.382": 0.831978,
-          "0.5": 0.8295,
-          "0.618": 0.827022,
-          "0.786": 0.823494
-        },
-        "candlestick_patterns": [
-          {
-            "name": "دوجی",
-            "direction": "NEUTRAL"
-          }
-        ],
-        "patterns": [
-          {
-            "name": "مستطیل یا کانال افقی",
-            "direction": "NEUTRAL"
-          },
-          {
-            "name": "دوجی",
-            "direction": "NEUTRAL"
-          }
-        ],
-        "outcomes": {
-          "900": 0.0,
-          "3600": -0.119617,
-          "14400": -0.239234
-        },
-        "outcome_times": {
-          "900": 1798625700,
-          "3600": 1798628400,
-          "14400": 1798639200
-        },
-        "missed_horizons": []
-      },
-      {
-        "symbol": "btc-usdt",
-        "candle_time": 1798624800,
-        "timestamp": 1798625182,
-        "entry": 48639.91,
-        "volume_ratio": 0.03377,
-        "buy_pressure": 0.0,
-        "sell_pressure": 100.0,
-        "rsi_14": 45.4809,
-        "ichimoku_event": null,
-        "supports": [
-          48458.88250000001
-        ],
-        "resistances": [],
-        "fibonacci_80_candles": {
-          "0.236": 48640.4,
-          "0.382": 48479.8,
-          "0.5": 48350.0,
-          "0.618": 48220.2,
-          "0.786": 48035.4
-        },
-        "candlestick_patterns": [
-          {
-            "name": "ستاره صبحگاهی",
-            "direction": "BUY"
-          }
-        ],
-        "patterns": [
-          {
-            "name": "مستطیل یا کانال افقی",
-            "direction": "NEUTRAL"
-          },
-          {
-            "name": "ستاره صبحگاهی",
-            "direction": "BUY"
-          },
-          {
-            "name": "کاهش عمق اصلاح نزدیک حمایت",
-            "direction": "SELL"
-          }
-        ],
-        "outcomes": {
-          "900": -0.089536,
-          "3600": 0.346855,
-          "14400": 0.302406
-        },
-        "outcome_times": {
-          "900": 1798625700,
-          "3600": 1798628400,
-          "14400": 1798639200
-        },
-        "missed_horizons": []
-      },
-      {
-        "symbol": "dogs-usdt",
-        "candle_time": 1798624800,
-        "timestamp": 1798625184,
-        "entry": 2.241e-05,
-        "volume_ratio": 0.15149,
-        "buy_pressure": 26.0992,
-        "sell_pressure": 73.9008,
-        "rsi_14": 38.3721,
-        "ichimoku_event": null,
-        "supports": [],
-        "resistances": [],
-        "fibonacci_80_candles": {
-          "0.236": 2.24257e-05,
-          "0.382": 2.22622e-05,
-          "0.5": 2.213e-05,
-          "0.618": 2.19978e-05,
-          "0.786": 2.18097e-05
-        },
-        "candlestick_patterns": [
-          {
-            "name": "دوجی",
-            "direction": "NEUTRAL"
-          }
-        ],
-        "patterns": [
-          {
-            "name": "مستطیل یا کانال افقی",
-            "direction": "NEUTRAL"
-          },
-          {
-            "name": "دوجی",
-            "direction": "NEUTRAL"
-          }
-        ],
-        "outcomes": {
-          "900": 0.0,
-          "3600": 0.356983,
-          "14400": -0.044623
-        },
-        "outcome_times": {
-          "900": 1798625700,
-          "3600": 1798628400,
-          "14400": 1798639200
-        },
-        "missed_horizons": []
-      },
-      {
-        "symbol": "ena-usdt",
-        "candle_time": 1798624800,
-        "timestamp": 1798625186,
-        "entry": 0.1245,
-        "volume_ratio": 0.09269,
-        "buy_pressure": 92.0621,
-        "sell_pressure": 7.9379,
-        "rsi_14": 71.4286,
-        "ichimoku_event": null,
-        "supports": [],
-        "resistances": [],
-        "fibonacci_80_candles": {
-          "0.236": 0.1231592,
-          "0.382": 0.1220204,
-          "0.5": 0.1211,
-          "0.618": 0.1201796,
-          "0.786": 0.1188692
-        },
-        "candlestick_patterns": [
-          {
-            "name": "دوجی",
-            "direction": "NEUTRAL"
-          }
-        ],
-        "patterns": [
-          {
-            "name": "مستطیل یا کانال افقی",
-            "direction": "NEUTRAL"
-          },
-          {
-            "name": "دوجی",
-            "direction": "NEUTRAL"
-          },
-          {
-            "name": "کاهش عمق اصلاح نزدیک مقاومت",
-            "direction": "BUY"
-          }
-        ],
-        "outcomes": {
-          "900": 0.0,
-          "3600": 1.686747,
-          "14400": 0.963855
-        },
-        "outcome_times": {
-          "900": 1798625700,
-          "3600": 1798628400,
-          "14400": 1798639200
-        },
-        "missed_horizons": []
-      },
-      {
-        "symbol": "blur-usdt",
-        "candle_time": 1798624800,
-        "timestamp": 1798625188,
-        "entry": 0.00265,
-        "volume_ratio": 0.0,
-        "buy_pressure": 93.6688,
-        "sell_pressure": 6.3312,
-        "rsi_14": 0.0,
-        "ichimoku_event": null,
-        "supports": [],
-        "resistances": [],
-        "fibonacci_80_candles": {
-          "0.236": 0.00269348,
-          "0.382": 0.00268326,
-          "0.5": 0.002675,
-          "0.618": 0.00266674,
-          "0.786": 0.00265498
-        },
-        "candlestick_patterns": [
-          {
-            "name": "دوجی",
-            "direction": "NEUTRAL"
-          }
-        ],
-        "patterns": [
-          {
-            "name": "مستطیل یا کانال افقی",
-            "direction": "NEUTRAL"
-          },
-          {
-            "name": "دوجی",
-            "direction": "NEUTRAL"
-          }
-        ],
-        "outcomes": {
-          "900": 0.0,
-          "3600": 0.0,
-          "14400": 3.396226
-        },
-        "outcome_times": {
-          "900": 1798625700,
-          "3600": 1798628400,
-          "14400": 1798639200
-        },
-        "missed_horizons": []
-      },
-      {
-        "symbol": "zec-usdt",
-        "candle_time": 1798624800,
-        "timestamp": 1798625189,
-        "entry": 933.76,
-        "volume_ratio": 1.8223,
-        "buy_pressure": 31.6299,
-        "sell_pressure": 68.3701,
-        "rsi_14": 17.8879,
-        "ichimoku_event": null,
-        "supports": [],
-        "resistances": [
-          940.495
-        ],
-        "fibonacci_80_candles": {
-          "0.236": 936.164,
-          "0.382": 921.418,
-          "0.5": 909.5,
-          "0.618": 897.582,
-          "0.786": 880.614
-        },
-        "candlestick_patterns": [
-          {
-            "name": "پوشای صعودی",
-            "direction": "BUY"
-          },
-          {
-            "name": "ستاره صبحگاهی",
-            "direction": "BUY"
-          }
-        ],
-        "patterns": [
-          {
-            "name": "مستطیل یا کانال افقی",
-            "direction": "NEUTRAL"
-          },
-          {
-            "name": "پوشای صعودی",
-            "direction": "BUY"
-          },
-          {
-            "name": "ستاره صبحگاهی",
-            "direction": "BUY"
-          }
-        ],
-        "outcomes": {
-          "900": 0.346984,
-          "3600": 0.674692,
-          "14400": 2.374272
-        },
-        "outcome_times": {
-          "900": 1798625700,
-          "3600": 1798628400,
-          "14400": 1798639200
-        },
-        "missed_horizons": []
-      },
-      {
-        "symbol": "eth-usdt",
-        "candle_time": 1798624800,
-        "timestamp": 1798625191,
-        "entry": 1570.67,
-        "volume_ratio": 0.41132,
-        "buy_pressure": 72.4585,
-        "sell_pressure": 27.5415,
-        "rsi_14": 36.5369,
-        "ichimoku_event": null,
-        "supports": [
-          1568.4099999999999
-        ],
-        "resistances": [
-          1580.2166666666665
-        ],
-        "fibonacci_80_candles": {
-          "0.236": 1569.85644,
-          "0.382": 1563.03678,
-          "0.5": 1557.525,
-          "0.618": 1552.01322,
-          "0.786": 1544.16594
-        },
-        "candlestick_patterns": [],
-        "patterns": [
-          {
-            "name": "مستطیل یا کانال افقی",
-            "direction": "NEUTRAL"
-          }
-        ],
-        "outcomes": {
-          "900": 0.243845,
-          "3600": 0.457766,
-          "14400": 0.448216
-        },
-        "outcome_times": {
-          "900": 1798625700,
-          "3600": 1798628400,
-          "14400": 1798639200
-        },
-        "missed_horizons": []
-      },
-      {
-        "symbol": "xrp-usdt",
-        "candle_time": 1798624800,
-        "timestamp": 1798625194,
-        "entry": 0.75721,
-        "volume_ratio": 2.21092,
-        "buy_pressure": 91.0017,
-        "sell_pressure": 8.9983,
-        "rsi_14": 33.4126,
-        "ichimoku_event": null,
-        "supports": [
-          0.7569566666666666
-        ],
-        "resistances": [
-          0.76278,
-          0.765
-        ],
-        "fibonacci_80_candles": {
-          "0.236": 0.76199808,
-          "0.382": 0.76014096,
-          "0.5": 0.75864,
-          "0.618": 0.75713904,
-          "0.786": 0.75500208
-        },
-        "candlestick_patterns": [
-          {
-            "name": "ستاره شامگاهی",
-            "direction": "SELL"
-          }
-        ],
-        "patterns": [
-          {
-            "name": "مستطیل یا کانال افقی",
-            "direction": "NEUTRAL"
-          },
-          {
-            "name": "ستاره شامگاهی",
-            "direction": "SELL"
-          }
-        ],
-        "outcomes": {
-          "900": 0.125461,
-          "3600": 0.338083,
-          "14400": 0.0
-        },
-        "outcome_times": {
-          "900": 1798625700,
-          "3600": 1798628400,
-          "14400": 1798639200
-        },
-        "missed_horizons": []
-      },
-      {
-        "symbol": "xaut-usdt",
-        "candle_time": 1798624800,
-        "timestamp": 1798625196,
-        "entry": 3570.0,
-        "volume_ratio": 0.38392,
-        "buy_pressure": 1.7565,
-        "sell_pressure": 98.2435,
-        "rsi_14": 39.3728,
-        "ichimoku_event": null,
-        "supports": [],
-        "resistances": [
-          3598.75
-        ],
-        "fibonacci_80_candles": {
-          "0.236": 3589.324,
-          "0.382": 3583.338,
-          "0.5": 3578.5,
-          "0.618": 3573.662,
-          "0.786": 3566.774
-        },
-        "candlestick_patterns": [],
-        "patterns": [
-          {
-            "name": "مستطیل یا کانال افقی",
-            "direction": "NEUTRAL"
-          },
-          {
-            "name": "کاهش عمق اصلاح نزدیک حمایت",
-            "direction": "SELL"
-          }
-        ],
-        "outcomes": {
-          "900": -0.232493,
-          "3600": -0.204482,
-          "14400": 0.403361
-        },
-        "outcome_times": {
-          "900": 1798625700,
-          "3600": 1798628400,
-          "14400": 1798639200
-        },
-        "missed_horizons": []
-      },
-      {
-        "symbol": "sol-usdt",
-        "candle_time": 1798624800,
-        "timestamp": 1798625197,
-        "entry": 60.204,
-        "volume_ratio": 1.34504,
-        "buy_pressure": 34.7187,
-        "sell_pressure": 65.2813,
-        "rsi_14": 34.4624,
-        "ichimoku_event": null,
-        "supports": [],
-        "resistances": [],
-        "fibonacci_80_candles": {
-          "0.236": 60.434136,
-          "0.382": 60.145932,
-          "0.5": 59.913,
-          "0.618": 59.680068,
-          "0.786": 59.348436
-        },
-        "candlestick_patterns": [
-          {
-            "name": "پوشای صعودی",
-            "direction": "BUY"
-          }
-        ],
-        "patterns": [
-          {
-            "name": "مستطیل یا کانال افقی",
-            "direction": "NEUTRAL"
-          },
-          {
-            "name": "پوشای صعودی",
-            "direction": "BUY"
-          }
-        ],
-        "outcomes": {
-          "900": 0.102983,
-          "3600": 0.275729,
-          "14400": 0.40695
-        },
-        "outcome_times": {
-          "900": 1798625700,
-          "3600": 1798628400,
-          "14400": 1798639200
-        },
-        "missed_horizons": []
-      },
-      {
-        "symbol": "doge-usdt",
-        "candle_time": 1798624800,
-        "timestamp": 1798625200,
-        "entry": 0.0468608,
-        "volume_ratio": 0.29003,
-        "buy_pressure": 16.6011,
-        "sell_pressure": 83.3989,
-        "rsi_14": 23.6142,
-        "ichimoku_event": null,
-        "supports": [],
-        "resistances": [
-          0.04700000000000001
-        ],
-        "fibonacci_80_candles": {
-          "0.236": 0.0469773836,
-          "0.382": 0.0467927082,
-          "0.5": 0.04664345,
-          "0.618": 0.0464941918,
-          "0.786": 0.0462816886
-        },
-        "candlestick_patterns": [],
-        "patterns": [
-          {
-            "name": "مستطیل یا کانال افقی",
-            "direction": "NEUTRAL"
-          },
-          {
-            "name": "کاهش عمق اصلاح نزدیک حمایت",
-            "direction": "SELL"
-          }
-        ],
-        "outcomes": {
-          "900": 0.302172,
-          "3600": 0.461153,
-          "14400": 0.264613
-        },
-        "outcome_times": {
-          "900": 1798625700,
-          "3600": 1798628400,
-          "14400": 1798639200
-        },
-        "missed_horizons": []
-      },
-      {
-        "symbol": "near-usdt",
-        "candle_time": 1798624800,
-        "timestamp": 1798625202,
-        "entry": 2.363,
-        "volume_ratio": 1.28952,
-        "buy_pressure": 26.8405,
-        "sell_pressure": 73.1595,
-        "rsi_14": 38.5417,
-        "ichimoku_event": null,
-        "supports": [],
-        "resistances": [],
-        "fibonacci_80_candles": {
-          "0.236": 2.360812,
-          "0.382": 2.334094,
-          "0.5": 2.3125,
-          "0.618": 2.290906,
-          "0.786": 2.260162
-        },
-        "candlestick_patterns": [],
-        "patterns": [
-          {
-            "name": "مستطیل یا کانال افقی",
-            "direction": "NEUTRAL"
-          },
-          {
-            "name": "شکست حمایت",
-            "direction": "SELL"
-          }
-        ],
-        "outcomes": {
-          "900": 0.0,
-          "3600": 2.79306,
-          "14400": 4.528142
-        },
-        "outcome_times": {
-          "900": 1798625700,
-          "3600": 1798628400,
-          "14400": 1798639200
-        },
-        "missed_horizons": []
-      },
-      {
         "symbol": "home-usdt",
         "candle_time": 1798624800,
         "timestamp": 1798625203,
@@ -8306,247 +7545,6 @@
           "900": 0.629605,
           "3600": -3.442733,
           "14400": -4.77562
-        },
-        "outcome_times": {
-          "900": 1798625700,
-          "3600": 1798628400,
-          "14400": 1798639200
-        },
-        "missed_horizons": []
-      },
-      {
-        "symbol": "gram-usdt",
-        "candle_time": 1798624800,
-        "timestamp": 1798625205,
-        "entry": 0.694,
-        "volume_ratio": 0.64849,
-        "buy_pressure": 53.4772,
-        "sell_pressure": 46.5228,
-        "rsi_14": 55.1724,
-        "ichimoku_event": null,
-        "supports": [
-          0.692,
-          0.68
-        ],
-        "resistances": [],
-        "fibonacci_80_candles": {
-          "0.236": 0.69174,
-          "0.382": 0.68663,
-          "0.5": 0.6825,
-          "0.618": 0.67837,
-          "0.786": 0.67249
-        },
-        "candlestick_patterns": [],
-        "patterns": [
-          {
-            "name": "مستطیل یا کانال افقی",
-            "direction": "NEUTRAL"
-          }
-        ],
-        "outcomes": {
-          "900": 0.288184,
-          "3600": 0.576369,
-          "14400": 0.144092
-        },
-        "outcome_times": {
-          "900": 1798625700,
-          "3600": 1798628400,
-          "14400": 1798639200
-        },
-        "missed_horizons": []
-      },
-      {
-        "symbol": "trx-usdt",
-        "candle_time": 1798624800,
-        "timestamp": 1798625207,
-        "entry": 0.28727,
-        "volume_ratio": 1.56787,
-        "buy_pressure": 45.999,
-        "sell_pressure": 54.001,
-        "rsi_14": 41.1622,
-        "ichimoku_event": null,
-        "supports": [
-          0.28672
-        ],
-        "resistances": [
-          0.28806999999999994,
-          0.288755
-        ],
-        "fibonacci_80_candles": {
-          "0.236": 0.28847576,
-          "0.382": 0.28784212,
-          "0.5": 0.28733,
-          "0.618": 0.28681788,
-          "0.786": 0.28608876
-        },
-        "candlestick_patterns": [
-          {
-            "name": "دوجی",
-            "direction": "NEUTRAL"
-          },
-          {
-            "name": "چکش",
-            "direction": "BUY"
-          }
-        ],
-        "patterns": [
-          {
-            "name": "مستطیل یا کانال افقی",
-            "direction": "NEUTRAL"
-          },
-          {
-            "name": "دوجی",
-            "direction": "NEUTRAL"
-          },
-          {
-            "name": "چکش",
-            "direction": "BUY"
-          }
-        ],
-        "outcomes": {
-          "900": 0.208863,
-          "3600": 0.275003,
-          "14400": 0.226268
-        },
-        "outcome_times": {
-          "900": 1798625700,
-          "3600": 1798628400,
-          "14400": 1798639200
-        },
-        "missed_horizons": []
-      },
-      {
-        "symbol": "bank-usdt",
-        "candle_time": 1798624800,
-        "timestamp": 1798625209,
-        "entry": 0.01621,
-        "volume_ratio": 0.51388,
-        "buy_pressure": 0.0,
-        "sell_pressure": 100.0,
-        "rsi_14": 33.3333,
-        "ichimoku_event": "overlap",
-        "supports": [],
-        "resistances": [
-          0.01751
-        ],
-        "fibonacci_80_candles": {
-          "0.236": 0.01782968,
-          "0.382": 0.01752016,
-          "0.5": 0.01727,
-          "0.618": 0.01701984,
-          "0.786": 0.01666368
-        },
-        "candlestick_patterns": [],
-        "patterns": [
-          {
-            "name": "کف سه‌قلو",
-            "direction": "BUY"
-          },
-          {
-            "name": "کنج صعودی",
-            "direction": "SELL"
-          }
-        ],
-        "outcomes": {
-          "900": -0.678593,
-          "3600": -3.084516,
-          "14400": 2.220851
-        },
-        "outcome_times": {
-          "900": 1798625700,
-          "3600": 1798628400,
-          "14400": 1798639200
-        },
-        "missed_horizons": []
-      },
-      {
-        "symbol": "strk-usdt",
-        "candle_time": 1798624800,
-        "timestamp": 1798625211,
-        "entry": 0.06423,
-        "volume_ratio": 1.03806,
-        "buy_pressure": 12.9559,
-        "sell_pressure": 87.0441,
-        "rsi_14": 49.0909,
-        "ichimoku_event": null,
-        "supports": [],
-        "resistances": [
-          0.0655,
-          0.06558
-        ],
-        "fibonacci_80_candles": {
-          "0.236": 0.06465252,
-          "0.382": 0.06407874,
-          "0.5": 0.063615,
-          "0.618": 0.06315126,
-          "0.786": 0.06249102
-        },
-        "candlestick_patterns": [],
-        "patterns": [
-          {
-            "name": "سقف سه‌قلو",
-            "direction": "SELL"
-          },
-          {
-            "name": "کف سه‌قلو",
-            "direction": "BUY"
-          }
-        ],
-        "outcomes": {
-          "900": 0.124552,
-          "3600": 3.362915,
-          "14400": 11.069594
-        },
-        "outcome_times": {
-          "900": 1798625700,
-          "3600": 1798628400,
-          "14400": 1798639200
-        },
-        "missed_horizons": []
-      },
-      {
-        "symbol": "bnb-usdt",
-        "candle_time": 1798624800,
-        "timestamp": 1798625213,
-        "entry": 460.1712,
-        "volume_ratio": 0.00555,
-        "buy_pressure": 35.8205,
-        "sell_pressure": 64.1795,
-        "rsi_14": 41.1905,
-        "ichimoku_event": null,
-        "supports": [],
-        "resistances": [],
-        "fibonacci_80_candles": {
-          "0.236": 462.3417668,
-          "0.382": 460.6972666,
-          "0.5": 459.36815,
-          "0.618": 458.0390334,
-          "0.786": 456.1467318
-        },
-        "candlestick_patterns": [
-          {
-            "name": "دوجی",
-            "direction": "NEUTRAL"
-          }
-        ],
-        "patterns": [
-          {
-            "name": "مستطیل یا کانال افقی",
-            "direction": "NEUTRAL"
-          },
-          {
-            "name": "دوجی",
-            "direction": "NEUTRAL"
-          },
-          {
-            "name": "کاهش عمق اصلاح نزدیک حمایت",
-            "direction": "SELL"
-          }
-        ],
-        "outcomes": {
-          "900": 0.185648,
-          "3600": 0.347957,
-          "14400": 0.209074
         },
         "outcome_times": {
           "900": 1798625700,
@@ -8603,50 +7601,6 @@
         "missed_horizons": []
       },
       {
-        "symbol": "pump-usdt",
-        "candle_time": 1798624800,
-        "timestamp": 1798625217,
-        "entry": 0.003454,
-        "volume_ratio": 0.24729,
-        "buy_pressure": 88.9372,
-        "sell_pressure": 11.0628,
-        "rsi_14": 44.0559,
-        "ichimoku_event": null,
-        "supports": [],
-        "resistances": [
-          0.003465
-        ],
-        "fibonacci_80_candles": {
-          "0.236": 0.003483464,
-          "0.382": 0.003457768,
-          "0.5": 0.003437,
-          "0.618": 0.003416232,
-          "0.786": 0.003386664
-        },
-        "candlestick_patterns": [],
-        "patterns": [
-          {
-            "name": "کف سه‌قلو",
-            "direction": "BUY"
-          },
-          {
-            "name": "مثلث نزولی",
-            "direction": "SELL"
-          }
-        ],
-        "outcomes": {
-          "900": -0.405327,
-          "3600": 1.360741,
-          "14400": 2.374059
-        },
-        "outcome_times": {
-          "900": 1798625700,
-          "3600": 1798628400,
-          "14400": 1798639200
-        },
-        "missed_horizons": []
-      },
-      {
         "symbol": "algo-usdt",
         "candle_time": 1798624800,
         "timestamp": 1798625219,
@@ -8685,44 +7639,6 @@
           "900": 0.083195,
           "3600": 1.580699,
           "14400": -2.079867
-        },
-        "outcome_times": {
-          "900": 1798625700,
-          "3600": 1798628400,
-          "14400": 1798639200
-        },
-        "missed_horizons": []
-      },
-      {
-        "symbol": "ada-usdt",
-        "candle_time": 1798624800,
-        "timestamp": 1798625221,
-        "entry": 0.1243,
-        "volume_ratio": 0.41136,
-        "buy_pressure": 98.1561,
-        "sell_pressure": 1.8439,
-        "rsi_14": 41.1765,
-        "ichimoku_event": "touch",
-        "supports": [],
-        "resistances": [],
-        "fibonacci_80_candles": {
-          "0.236": 0.1244392,
-          "0.382": 0.1240304,
-          "0.5": 0.1237,
-          "0.618": 0.1233696,
-          "0.786": 0.1228992
-        },
-        "candlestick_patterns": [],
-        "patterns": [
-          {
-            "name": "مستطیل یا کانال افقی",
-            "direction": "NEUTRAL"
-          }
-        ],
-        "outcomes": {
-          "900": 0.321802,
-          "3600": 1.126307,
-          "14400": 0.804505
         },
         "outcome_times": {
           "900": 1798625700,
@@ -8787,91 +7703,6 @@
         "missed_horizons": []
       },
       {
-        "symbol": "uni-usdt",
-        "candle_time": 1798624800,
-        "timestamp": 1798625224,
-        "entry": 4.646,
-        "volume_ratio": 0.0,
-        "buy_pressure": 25.1825,
-        "sell_pressure": 74.8175,
-        "rsi_14": 45.7831,
-        "ichimoku_event": null,
-        "supports": [],
-        "resistances": [],
-        "fibonacci_80_candles": {
-          "0.236": 4.62478,
-          "0.382": 4.60361,
-          "0.5": 4.5865,
-          "0.618": 4.56939,
-          "0.786": 4.54503
-        },
-        "candlestick_patterns": [
-          {
-            "name": "دوجی",
-            "direction": "NEUTRAL"
-          }
-        ],
-        "patterns": [
-          {
-            "name": "مستطیل یا کانال افقی",
-            "direction": "NEUTRAL"
-          },
-          {
-            "name": "دوجی",
-            "direction": "NEUTRAL"
-          }
-        ],
-        "outcomes": {
-          "900": 0.258287,
-          "3600": -0.301334,
-          "14400": 1.16229
-        },
-        "outcome_times": {
-          "900": 1798625700,
-          "3600": 1798628400,
-          "14400": 1798639200
-        },
-        "missed_horizons": []
-      },
-      {
-        "symbol": "paxg-usdt",
-        "candle_time": 1798624800,
-        "timestamp": 1798625226,
-        "entry": 3546.0,
-        "volume_ratio": 7.30085,
-        "buy_pressure": 53.8199,
-        "sell_pressure": 46.1801,
-        "rsi_14": 40.0,
-        "ichimoku_event": null,
-        "supports": [],
-        "resistances": [],
-        "fibonacci_80_candles": {
-          "0.236": 3564.74,
-          "0.382": 3559.63,
-          "0.5": 3555.5,
-          "0.618": 3551.37,
-          "0.786": 3545.49
-        },
-        "candlestick_patterns": [],
-        "patterns": [
-          {
-            "name": "مستطیل یا کانال افقی",
-            "direction": "NEUTRAL"
-          }
-        ],
-        "outcomes": {
-          "900": -0.197406,
-          "3600": -0.169205,
-          "14400": -0.084602
-        },
-        "outcome_times": {
-          "900": 1798625700,
-          "3600": 1798628400,
-          "14400": 1798639200
-        },
-        "missed_horizons": []
-      },
-      {
         "symbol": "jst-usdt",
         "candle_time": 1798624800,
         "timestamp": 1798625228,
@@ -8910,138 +7741,6 @@
           "900": 0.0,
           "3600": 0.768421,
           "14400": -1.052632
-        },
-        "outcome_times": {
-          "900": 1798625700,
-          "3600": 1798628400,
-          "14400": 1798639200
-        },
-        "missed_horizons": []
-      },
-      {
-        "symbol": "1m_pepe-usdt",
-        "candle_time": 1798624800,
-        "timestamp": 1798625230,
-        "entry": 3.8391,
-        "volume_ratio": 1.45912,
-        "buy_pressure": 80.7975,
-        "sell_pressure": 19.2025,
-        "rsi_14": 47.323,
-        "ichimoku_event": null,
-        "supports": [],
-        "resistances": [],
-        "fibonacci_80_candles": {
-          "0.236": 3.8243688,
-          "0.382": 3.8106156,
-          "0.5": 3.7995,
-          "0.618": 3.7883844,
-          "0.786": 3.7725588
-        },
-        "candlestick_patterns": [],
-        "patterns": [
-          {
-            "name": "مستطیل یا کانال افقی",
-            "direction": "NEUTRAL"
-          }
-        ],
-        "outcomes": {
-          "900": -0.010419,
-          "3600": 0.17452,
-          "14400": 0.656404
-        },
-        "outcome_times": {
-          "900": 1798625700,
-          "3600": 1798628400,
-          "14400": 1798639200
-        },
-        "missed_horizons": []
-      },
-      {
-        "symbol": "link-usdt",
-        "candle_time": 1798624800,
-        "timestamp": 1798625232,
-        "entry": 7.528,
-        "volume_ratio": 0.0,
-        "buy_pressure": 77.409,
-        "sell_pressure": 22.591,
-        "rsi_14": 51.3889,
-        "ichimoku_event": null,
-        "supports": [],
-        "resistances": [],
-        "fibonacci_80_candles": {
-          "0.236": 7.534044,
-          "0.382": 7.494478,
-          "0.5": 7.4625,
-          "0.618": 7.430522,
-          "0.786": 7.384994
-        },
-        "candlestick_patterns": [
-          {
-            "name": "دوجی",
-            "direction": "NEUTRAL"
-          }
-        ],
-        "patterns": [
-          {
-            "name": "مستطیل یا کانال افقی",
-            "direction": "NEUTRAL"
-          },
-          {
-            "name": "دوجی",
-            "direction": "NEUTRAL"
-          }
-        ],
-        "outcomes": {
-          "900": 0.0,
-          "3600": 1.182253,
-          "14400": 0.119554
-        },
-        "outcome_times": {
-          "900": 1798625700,
-          "3600": 1798628400,
-          "14400": 1798639200
-        },
-        "missed_horizons": []
-      },
-      {
-        "symbol": "aave-usdt",
-        "candle_time": 1798624800,
-        "timestamp": 1798625234,
-        "entry": 93.27,
-        "volume_ratio": 0.27445,
-        "buy_pressure": 0.0,
-        "sell_pressure": 100.0,
-        "rsi_14": 42.1875,
-        "ichimoku_event": null,
-        "supports": [],
-        "resistances": [],
-        "fibonacci_80_candles": {
-          "0.236": 92.57444,
-          "0.382": 92.03278,
-          "0.5": 91.595,
-          "0.618": 91.15722,
-          "0.786": 90.53394
-        },
-        "candlestick_patterns": [
-          {
-            "name": "دوجی",
-            "direction": "NEUTRAL"
-          }
-        ],
-        "patterns": [
-          {
-            "name": "مستطیل یا کانال افقی",
-            "direction": "NEUTRAL"
-          },
-          {
-            "name": "دوجی",
-            "direction": "NEUTRAL"
-          }
-        ],
-        "outcomes": {
-          "900": -0.257317,
-          "3600": 0.461027,
-          "14400": 2.390908
         },
         "outcome_times": {
           "900": 1798625700,
@@ -14770,11 +13469,13 @@
         ],
         "outcomes": {
           "900": 0.0,
-          "3600": 0.0
+          "3600": 0.0,
+          "14400": -1.749271
         },
         "outcome_times": {
           "900": 1798641900,
-          "3600": 1798644600
+          "3600": 1798644600,
+          "14400": 1798655400
         },
         "missed_horizons": []
       },
@@ -16127,11 +14828,13 @@
         ],
         "outcomes": {
           "900": 0.0,
-          "3600": 0.0
+          "3600": 0.0,
+          "14400": -1.749271
         },
         "outcome_times": {
           "900": 1798644600,
-          "3600": 1798647300
+          "3600": 1798647300,
+          "14400": 1798658100
         },
         "missed_horizons": []
       },
@@ -18937,11 +17640,13 @@
         ],
         "outcomes": {
           "900": 0.0,
-          "3600": -1.169591
+          "3600": -1.169591,
+          "14400": -2.046784
         },
         "outcome_times": {
           "900": 1798650000,
-          "3600": 1798652700
+          "3600": 1798652700,
+          "14400": 1798663500
         },
         "missed_horizons": []
       },
@@ -23185,8 +21890,16 @@
             "direction": "NEUTRAL"
           }
         ],
-        "outcomes": {},
-        "outcome_times": {},
+        "outcomes": {
+          "900": 0.0,
+          "3600": -0.295858,
+          "14400": -0.887574
+        },
+        "outcome_times": {
+          "900": 1798654500,
+          "3600": 1798657200,
+          "14400": 1798668000
+        },
         "missed_horizons": []
       },
       {
@@ -48355,11 +47068,13 @@
         ],
         "outcomes": {
           "900": -0.939489,
-          "3600": -0.878877
+          "3600": -0.878877,
+          "14400": -1.969896
         },
         "outcome_times": {
           "900": 1798693500,
-          "3600": 1798696200
+          "3600": 1798696200,
+          "14400": 1798707000
         },
         "missed_horizons": []
       },
@@ -48479,11 +47194,13 @@
         ],
         "outcomes": {
           "900": -0.656878,
-          "3600": -0.11592
+          "3600": -0.11592,
+          "14400": -0.463679
         },
         "outcome_times": {
           "900": 1798696200,
-          "3600": 1798698900
+          "3600": 1798698900,
+          "14400": 1798709700
         },
         "missed_horizons": []
       },
@@ -48519,11 +47236,13 @@
         ],
         "outcomes": {
           "900": -0.207039,
-          "3600": -0.241546
+          "3600": -0.241546,
+          "14400": -2.795031
         },
         "outcome_times": {
           "900": 1798696200,
-          "3600": 1798698900
+          "3600": 1798698900,
+          "14400": 1798709700
         },
         "missed_horizons": []
       },
@@ -48564,11 +47283,13 @@
         ],
         "outcomes": {
           "900": -0.705053,
-          "3600": -0.705053
+          "3600": -0.705053,
+          "14400": -1.99765
         },
         "outcome_times": {
           "900": 1798696200,
-          "3600": 1798698900
+          "3600": 1798698900,
+          "14400": 1798709700
         },
         "missed_horizons": []
       },
@@ -48629,11 +47350,13 @@
         ],
         "outcomes": {
           "900": 0.095701,
-          "3600": -0.115017
+          "3600": -0.115017,
+          "14400": -0.760669
         },
         "outcome_times": {
           "900": 1798696200,
-          "3600": 1798698900
+          "3600": 1798698900,
+          "14400": 1798709700
         },
         "missed_horizons": []
       },
@@ -48674,11 +47397,13 @@
         ],
         "outcomes": {
           "900": -0.78637,
-          "3600": 0.393185
+          "3600": 0.393185,
+          "14400": -2.402796
         },
         "outcome_times": {
           "900": 1798696200,
-          "3600": 1798698900
+          "3600": 1798698900,
+          "14400": 1798709700
         },
         "missed_horizons": []
       },
@@ -48719,11 +47444,13 @@
         ],
         "outcomes": {
           "900": -0.620636,
-          "3600": -1.241272
+          "3600": -1.241272,
+          "14400": -2.715283
         },
         "outcome_times": {
           "900": 1798696200,
-          "3600": 1798698900
+          "3600": 1798698900,
+          "14400": 1798709700
         },
         "missed_horizons": []
       },
@@ -48759,11 +47486,13 @@
         ],
         "outcomes": {
           "900": 1.056338,
-          "3600": 3.873239
+          "3600": 3.873239,
+          "14400": 5.28169
         },
         "outcome_times": {
           "900": 1798696200,
-          "3600": 1798698900
+          "3600": 1798698900,
+          "14400": 1798709700
         },
         "missed_horizons": []
       },
@@ -48814,11 +47543,13 @@
         ],
         "outcomes": {
           "900": 0.242168,
-          "3600": 1.676845
+          "3600": 1.676845,
+          "14400": 0.888593
         },
         "outcome_times": {
           "900": 1798696200,
-          "3600": 1798698900
+          "3600": 1798698900,
+          "14400": 1798709700
         },
         "missed_horizons": []
       },
@@ -48863,11 +47594,13 @@
         ],
         "outcomes": {
           "900": 0.132359,
-          "3600": 0.047965
+          "3600": 0.047965,
+          "14400": -1.01819
         },
         "outcome_times": {
           "900": 1798696200,
-          "3600": 1798698900
+          "3600": 1798698900,
+          "14400": 1798709700
         },
         "missed_horizons": []
       },
@@ -48901,11 +47634,13 @@
         ],
         "outcomes": {
           "900": 0.057407,
-          "3600": 0.263549
+          "3600": 0.263549,
+          "14400": -1.093338
         },
         "outcome_times": {
           "900": 1798696200,
-          "3600": 1798698900
+          "3600": 1798698900,
+          "14400": 1798709700
         },
         "missed_horizons": []
       },
@@ -48941,11 +47676,13 @@
         ],
         "outcomes": {
           "900": 0.071865,
-          "3600": 0.339725
+          "3600": 0.339725,
+          "14400": -1.09104
         },
         "outcome_times": {
           "900": 1798696200,
-          "3600": 1798698900
+          "3600": 1798698900,
+          "14400": 1798709700
         },
         "missed_horizons": []
       },
@@ -48991,11 +47728,13 @@
         ],
         "outcomes": {
           "900": 0.181869,
-          "3600": 0.05596
+          "3600": 0.05596,
+          "14400": -0.193061
         },
         "outcome_times": {
           "900": 1798696200,
-          "3600": 1798698900
+          "3600": 1798698900,
+          "14400": 1798709700
         },
         "missed_horizons": []
       },
@@ -49029,11 +47768,13 @@
         ],
         "outcomes": {
           "900": -0.64836,
-          "3600": -0.419527
+          "3600": -0.419527,
+          "14400": -0.457666
         },
         "outcome_times": {
           "900": 1798696200,
-          "3600": 1798698900
+          "3600": 1798698900,
+          "14400": 1798709700
         },
         "missed_horizons": []
       },
@@ -49069,11 +47810,13 @@
         ],
         "outcomes": {
           "900": -0.472984,
-          "3600": -0.044829
+          "3600": -0.044829,
+          "14400": -0.538152
         },
         "outcome_times": {
           "900": 1798696200,
-          "3600": 1798698900
+          "3600": 1798698900,
+          "14400": 1798709700
         },
         "missed_horizons": []
       },
@@ -49107,11 +47850,13 @@
         ],
         "outcomes": {
           "900": 1.464665,
-          "3600": -0.842182
+          "3600": -0.842182,
+          "14400": -4.064445
         },
         "outcome_times": {
           "900": 1798696200,
-          "3600": 1798698900
+          "3600": 1798698900,
+          "14400": 1798709700
         },
         "missed_horizons": []
       },
@@ -49157,11 +47902,13 @@
         ],
         "outcomes": {
           "900": -0.131588,
-          "3600": -0.062331
+          "3600": -0.062331,
+          "14400": -0.647552
         },
         "outcome_times": {
           "900": 1798696200,
-          "3600": 1798698900
+          "3600": 1798698900,
+          "14400": 1798709700
         },
         "missed_horizons": []
       },
@@ -49197,11 +47944,13 @@
         ],
         "outcomes": {
           "900": 0.091718,
-          "3600": -0.325068
+          "3600": -0.325068,
+          "14400": -1.019683
         },
         "outcome_times": {
           "900": 1798696200,
-          "3600": 1798698900
+          "3600": 1798698900,
+          "14400": 1798709700
         },
         "missed_horizons": []
       },
@@ -49246,11 +47995,13 @@
         ],
         "outcomes": {
           "900": -2.483444,
-          "3600": -9.437086
+          "3600": -9.437086,
+          "14400": -16.804636
         },
         "outcome_times": {
           "900": 1798696200,
-          "3600": 1798698900
+          "3600": 1798698900,
+          "14400": 1798709700
         },
         "missed_horizons": []
       },
@@ -49297,11 +48048,13 @@
         ],
         "outcomes": {
           "900": -0.423729,
-          "3600": -0.423729
+          "3600": -0.423729,
+          "14400": -0.847458
         },
         "outcome_times": {
           "900": 1798696200,
-          "3600": 1798698900
+          "3600": 1798698900,
+          "14400": 1798709700
         },
         "missed_horizons": []
       },
@@ -49339,11 +48092,13 @@
         ],
         "outcomes": {
           "900": -0.327243,
-          "3600": -1.608945
+          "3600": -1.608945,
+          "14400": -2.045269
         },
         "outcome_times": {
           "900": 1798696200,
-          "3600": 1798698900
+          "3600": 1798698900,
+          "14400": 1798709700
         },
         "missed_horizons": []
       },
@@ -49381,11 +48136,13 @@
         ],
         "outcomes": {
           "900": 1.754386,
-          "3600": 1.503759
+          "3600": 1.503759,
+          "14400": -4.448622
         },
         "outcome_times": {
           "900": 1798696200,
-          "3600": 1798698900
+          "3600": 1798698900,
+          "14400": 1798709700
         },
         "missed_horizons": []
       },
@@ -49417,11 +48174,13 @@
         ],
         "outcomes": {
           "900": 0.0,
-          "3600": 0.310318
+          "3600": 0.310318,
+          "14400": -0.310318
         },
         "outcome_times": {
           "900": 1798696200,
-          "3600": 1798698900
+          "3600": 1798698900,
+          "14400": 1798709700
         },
         "missed_horizons": []
       },
@@ -49462,11 +48221,13 @@
         ],
         "outcomes": {
           "900": 0.0,
-          "3600": 0.080418
+          "3600": 0.080418,
+          "14400": -1.407318
         },
         "outcome_times": {
           "900": 1798696200,
-          "3600": 1798698900
+          "3600": 1798698900,
+          "14400": 1798709700
         },
         "missed_horizons": []
       },
@@ -49507,11 +48268,13 @@
         ],
         "outcomes": {
           "900": 0.0,
-          "3600": -0.084459
+          "3600": -0.084459,
+          "14400": 0.0
         },
         "outcome_times": {
           "900": 1798696200,
-          "3600": 1798698900
+          "3600": 1798698900,
+          "14400": 1798709700
         },
         "missed_horizons": []
       },
@@ -49592,11 +48355,13 @@
         ],
         "outcomes": {
           "900": 0.089617,
-          "3600": 0.256049
+          "3600": 0.256049,
+          "14400": -1.5619
         },
         "outcome_times": {
           "900": 1798696200,
-          "3600": 1798698900
+          "3600": 1798698900,
+          "14400": 1798709700
         },
         "missed_horizons": []
       },
@@ -49645,11 +48410,13 @@
         ],
         "outcomes": {
           "900": 0.304206,
-          "3600": -0.372652
+          "3600": -0.372652,
+          "14400": -1.640175
         },
         "outcome_times": {
           "900": 1798696200,
-          "3600": 1798698900
+          "3600": 1798698900,
+          "14400": 1798709700
         },
         "missed_horizons": []
       },
@@ -49743,11 +48510,13 @@
         ],
         "outcomes": {
           "900": 0.0,
-          "3600": 0.25479
+          "3600": 0.25479,
+          "14400": -1.84468
         },
         "outcome_times": {
           "900": 1798696200,
-          "3600": 1798698900
+          "3600": 1798698900,
+          "14400": 1798709700
         },
         "missed_horizons": []
       },
@@ -52505,10 +51274,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.0
+          "900": 0.0,
+          "3600": 0.0
         },
         "outcome_times": {
-          "900": 1798706700
+          "900": 1798706700,
+          "3600": 1798709400
         },
         "missed_horizons": []
       },
@@ -52543,10 +51314,12 @@
           }
         ],
         "outcomes": {
-          "900": -1.497214
+          "900": -1.497214,
+          "3600": -1.915042
         },
         "outcome_times": {
-          "900": 1798706700
+          "900": 1798706700,
+          "3600": 1798709400
         },
         "missed_horizons": []
       },
@@ -52586,10 +51359,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.0
+          "900": 0.0,
+          "3600": -0.119048
         },
         "outcome_times": {
-          "900": 1798706700
+          "900": 1798706700,
+          "3600": 1798709400
         },
         "missed_horizons": []
       },
@@ -52631,10 +51406,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.210002
+          "900": -0.210002,
+          "3600": -0.502166
         },
         "outcome_times": {
-          "900": 1798706700
+          "900": 1798706700,
+          "3600": 1798709400
         },
         "missed_horizons": []
       },
@@ -52674,10 +51451,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.044307
+          "900": 0.044307,
+          "3600": -1.151972
         },
         "outcome_times": {
-          "900": 1798706700
+          "900": 1798706700,
+          "3600": 1798709400
         },
         "missed_horizons": []
       },
@@ -52717,10 +51496,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.315209
+          "900": -0.315209,
+          "3600": -1.182033
         },
         "outcome_times": {
-          "900": 1798706700
+          "900": 1798706700,
+          "3600": 1798709400
         },
         "missed_horizons": []
       },
@@ -52760,10 +51541,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.338983
+          "900": 0.338983,
+          "3600": 1.355932
         },
         "outcome_times": {
-          "900": 1798706700
+          "900": 1798706700,
+          "3600": 1798709400
         },
         "missed_horizons": []
       },
@@ -52802,10 +51585,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.204169
+          "900": 0.204169,
+          "3600": -0.095406
         },
         "outcome_times": {
-          "900": 1798706700
+          "900": 1798706700,
+          "3600": 1798709400
         },
         "missed_horizons": []
       },
@@ -52838,10 +51623,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.238495
+          "900": -0.238495,
+          "3600": -0.634359
         },
         "outcome_times": {
-          "900": 1798706700
+          "900": 1798706700,
+          "3600": 1798709400
         },
         "missed_horizons": []
       },
@@ -52874,10 +51661,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.180337
+          "900": -0.180337,
+          "3600": -0.985294
         },
         "outcome_times": {
-          "900": 1798706700
+          "900": 1798706700,
+          "3600": 1798709400
         },
         "missed_horizons": []
       },
@@ -52919,10 +51708,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.087583
+          "900": -0.087583,
+          "3600": -0.949032
         },
         "outcome_times": {
-          "900": 1798706700
+          "900": 1798706700,
+          "3600": 1798709400
         },
         "missed_horizons": []
       },
@@ -52956,10 +51747,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.151762
+          "900": -0.151762,
+          "3600": 0.311955
         },
         "outcome_times": {
-          "900": 1798706700
+          "900": 1798706700,
+          "3600": 1798709400
         },
         "missed_horizons": []
       },
@@ -53007,10 +51800,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.72445
+          "900": -0.72445,
+          "3600": -3.337646
         },
         "outcome_times": {
-          "900": 1798706700
+          "900": 1798706700,
+          "3600": 1798709400
         },
         "missed_horizons": []
       },
@@ -53054,10 +51849,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.076599
+          "900": -0.076599,
+          "3600": -0.306396
         },
         "outcome_times": {
-          "900": 1798706700
+          "900": 1798706700,
+          "3600": 1798709400
         },
         "missed_horizons": []
       },
@@ -53092,10 +51889,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.218685
+          "900": -0.218685,
+          "3600": -0.903454
         },
         "outcome_times": {
-          "900": 1798706700
+          "900": 1798706700,
+          "3600": 1798709400
         },
         "missed_horizons": []
       },
@@ -53150,10 +51949,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.459
+          "900": -0.459,
+          "3600": -4.949758
         },
         "outcome_times": {
-          "900": 1798706700
+          "900": 1798706700,
+          "3600": 1798709400
         },
         "missed_horizons": []
       },
@@ -53186,10 +51987,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.296995
+          "900": 0.296995,
+          "3600": 0.443746
         },
         "outcome_times": {
-          "900": 1798706700
+          "900": 1798706700,
+          "3600": 1798709400
         },
         "missed_horizons": []
       },
@@ -53231,10 +52034,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.448599
+          "900": -0.448599,
+          "3600": -0.735505
         },
         "outcome_times": {
-          "900": 1798706700
+          "900": 1798706700,
+          "3600": 1798709400
         },
         "missed_horizons": []
       },
@@ -53274,10 +52079,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.07734
+          "900": 0.07734,
+          "3600": -0.541377
         },
         "outcome_times": {
-          "900": 1798706700
+          "900": 1798706700,
+          "3600": 1798709400
         },
         "missed_horizons": []
       },
@@ -53316,10 +52123,12 @@
           }
         ],
         "outcomes": {
-          "900": -1.966292
+          "900": -1.966292,
+          "3600": -4.11985
         },
         "outcome_times": {
-          "900": 1798706700
+          "900": 1798706700,
+          "3600": 1798709400
         },
         "missed_horizons": []
       },
@@ -53367,10 +52176,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.194283
+          "900": -0.194283,
+          "3600": -0.222037
         },
         "outcome_times": {
-          "900": 1798706700
+          "900": 1798706700,
+          "3600": 1798709400
         },
         "missed_horizons": []
       },
@@ -53414,10 +52225,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.08107
+          "900": -0.08107,
+          "3600": -0.020268
         },
         "outcome_times": {
-          "900": 1798706700
+          "900": 1798706700,
+          "3600": 1798709400
         },
         "missed_horizons": []
       },
@@ -53457,10 +52270,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.0
+          "900": 0.0,
+          "3600": 0.254022
         },
         "outcome_times": {
-          "900": 1798706700
+          "900": 1798706700,
+          "3600": 1798709400
         },
         "missed_horizons": []
       },
@@ -53506,10 +52321,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.849118
+          "900": 0.849118,
+          "3600": -0.587851
         },
         "outcome_times": {
-          "900": 1798706700
+          "900": 1798706700,
+          "3600": 1798709400
         },
         "missed_horizons": []
       },
@@ -53558,10 +52375,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.0
+          "900": 0.0,
+          "3600": -0.567376
         },
         "outcome_times": {
-          "900": 1798706700
+          "900": 1798706700,
+          "3600": 1798709400
         },
         "missed_horizons": []
       },
@@ -53601,10 +52420,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.245478
+          "900": -0.245478,
+          "3600": -0.658915
         },
         "outcome_times": {
-          "900": 1798707000
+          "900": 1798707000,
+          "3600": 1798709700
         },
         "missed_horizons": []
       },
@@ -53693,10 +52514,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.033354
+          "900": -0.033354,
+          "3600": -0.45156
         },
         "outcome_times": {
-          "900": 1798707000
+          "900": 1798707000,
+          "3600": 1798709700
         },
         "missed_horizons": []
       },
@@ -53735,8 +52558,14 @@
             "direction": "SELL"
           }
         ],
-        "outcomes": {},
-        "outcome_times": {},
+        "outcomes": {
+          "900": -0.113227,
+          "3600": -0.864642
+        },
+        "outcome_times": {
+          "900": 1798707000,
+          "3600": 1798709700
+        },
         "missed_horizons": []
       },
       {
@@ -53805,10 +52634,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.0
+          "900": 0.0,
+          "3600": -1.189106
         },
         "outcome_times": {
-          "900": 1798707300
+          "900": 1798707300,
+          "3600": 1798710000
         },
         "missed_horizons": []
       },
@@ -53848,10 +52679,12 @@
           }
         ],
         "outcomes": {
-          "900": -2.019499
+          "900": -2.019499,
+          "3600": -1.915042
         },
         "outcome_times": {
-          "900": 1798707300
+          "900": 1798707300,
+          "3600": 1798710000
         },
         "missed_horizons": []
       },
@@ -53891,10 +52724,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.0
+          "900": 0.0,
+          "3600": -0.714286
         },
         "outcome_times": {
-          "900": 1798707300
+          "900": 1798707300,
+          "3600": 1798710000
         },
         "missed_horizons": []
       },
@@ -53940,10 +52775,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.041876
+          "900": -0.041876,
+          "3600": -0.390506
         },
         "outcome_times": {
-          "900": 1798707300
+          "900": 1798707300,
+          "3600": 1798710000
         },
         "missed_horizons": []
       },
@@ -53983,10 +52820,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.265722
+          "900": -0.265722,
+          "3600": -1.062888
         },
         "outcome_times": {
-          "900": 1798707300
+          "900": 1798707300,
+          "3600": 1798710000
         },
         "missed_horizons": []
       },
@@ -54026,10 +52865,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.0
+          "900": 0.0,
+          "3600": -0.869565
         },
         "outcome_times": {
-          "900": 1798707300
+          "900": 1798707300,
+          "3600": 1798710000
         },
         "missed_horizons": []
       },
@@ -54060,10 +52901,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.675676
+          "900": 0.675676,
+          "3600": 1.013514
         },
         "outcome_times": {
-          "900": 1798707300
+          "900": 1798707300,
+          "3600": 1798710000
         },
         "missed_horizons": []
       },
@@ -54102,10 +52945,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.260578
+          "900": -0.260578,
+          "3600": 0.014317
         },
         "outcome_times": {
-          "900": 1798707300
+          "900": 1798707300,
+          "3600": 1798710000
         },
         "missed_horizons": []
       },
@@ -54138,10 +52983,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.211238
+          "900": -0.211238,
+          "3600": -0.427971
         },
         "outcome_times": {
-          "900": 1798707300
+          "900": 1798707300,
+          "3600": 1798710000
         },
         "missed_horizons": []
       },
@@ -54174,10 +53021,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.463972
+          "900": -0.463972,
+          "3600": -0.716452
         },
         "outcome_times": {
-          "900": 1798707300
+          "900": 1798707300,
+          "3600": 1798710000
         },
         "missed_horizons": []
       },
@@ -54227,10 +53076,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.153077
+          "900": -0.153077,
+          "3600": -0.735294
         },
         "outcome_times": {
-          "900": 1798707300
+          "900": 1798707300,
+          "3600": 1798710000
         },
         "missed_horizons": []
       },
@@ -54273,10 +53124,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.357847
+          "900": 0.357847,
+          "3600": 0.510003
         },
         "outcome_times": {
-          "900": 1798707300
+          "900": 1798707300,
+          "3600": 1798710000
         },
         "missed_horizons": []
       },
@@ -54320,10 +53173,12 @@
           }
         ],
         "outcomes": {
-          "900": -2.069858
+          "900": -2.069858,
+          "3600": -2.354463
         },
         "outcome_times": {
-          "900": 1798707300
+          "900": 1798707300,
+          "3600": 1798710000
         },
         "missed_horizons": []
       },
@@ -54358,10 +53213,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.613968
+          "900": 0.613968,
+          "3600": 0.920952
         },
         "outcome_times": {
-          "900": 1798707300
+          "900": 1798707300,
+          "3600": 1798710000
         },
         "missed_horizons": []
       },
@@ -54405,10 +53262,12 @@
           }
         ],
         "outcomes": {
-          "900": 1.186441
+          "900": 1.186441,
+          "3600": -7.20339
         },
         "outcome_times": {
-          "900": 1798707300
+          "900": 1798707300,
+          "3600": 1798710000
         },
         "missed_horizons": []
       },
@@ -54443,10 +53302,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.099676
+          "900": -0.099676,
+          "3600": -0.355122
         },
         "outcome_times": {
-          "900": 1798707300
+          "900": 1798707300,
+          "3600": 1798710000
         },
         "missed_horizons": []
       },
@@ -54494,10 +53355,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.541272
+          "900": -0.541272,
+          "3600": -3.850412
         },
         "outcome_times": {
-          "900": 1798707300
+          "900": 1798707300,
+          "3600": 1798710000
         },
         "missed_horizons": []
       },
@@ -54539,10 +53402,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.181153
+          "900": 0.181153,
+          "3600": -0.268246
         },
         "outcome_times": {
-          "900": 1798707600
+          "900": 1798707600,
+          "3600": 1798710300
         },
         "missed_horizons": []
       },
@@ -54577,10 +53442,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.182082
+          "900": -0.182082,
+          "3600": -0.053248
         },
         "outcome_times": {
-          "900": 1798707600
+          "900": 1798707600,
+          "3600": 1798710300
         },
         "missed_horizons": []
       },
@@ -54611,10 +53478,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.0
+          "900": 0.0,
+          "3600": -0.309119
         },
         "outcome_times": {
-          "900": 1798707600
+          "900": 1798707600,
+          "3600": 1798710300
         },
         "missed_horizons": []
       },
@@ -54645,10 +53514,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.764088
+          "900": 0.764088,
+          "3600": -5.635148
         },
         "outcome_times": {
-          "900": 1798707600
+          "900": 1798707600,
+          "3600": 1798710300
         },
         "missed_horizons": []
       },
@@ -54679,10 +53550,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.945495
+          "900": 0.945495,
+          "3600": 0.055617
         },
         "outcome_times": {
-          "900": 1798707600
+          "900": 1798707600,
+          "3600": 1798710300
         },
         "missed_horizons": []
       },
@@ -54726,10 +53599,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.040568
+          "900": 0.040568,
+          "3600": -0.040568
         },
         "outcome_times": {
-          "900": 1798707600
+          "900": 1798707600,
+          "3600": 1798710300
         },
         "missed_horizons": []
       },
@@ -54771,10 +53646,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.971503
+          "900": -0.971503,
+          "3600": -0.453368
         },
         "outcome_times": {
-          "900": 1798707600
+          "900": 1798707600,
+          "3600": 1798710300
         },
         "missed_horizons": []
       },
@@ -54814,10 +53691,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.0
+          "900": 0.0,
+          "3600": 0.254022
         },
         "outcome_times": {
-          "900": 1798707600
+          "900": 1798707600,
+          "3600": 1798710300
         },
         "missed_horizons": []
       },
@@ -54862,10 +53741,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.283688
+          "900": -0.283688,
+          "3600": -0.425532
         },
         "outcome_times": {
-          "900": 1798707600
+          "900": 1798707600,
+          "3600": 1798710300
         },
         "missed_horizons": []
       },
@@ -54905,10 +53786,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.07765
+          "900": -0.07765,
+          "3600": -0.47884
         },
         "outcome_times": {
-          "900": 1798707600
+          "900": 1798707600,
+          "3600": 1798710300
         },
         "missed_horizons": []
       },
@@ -55022,10 +53905,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.046176
+          "900": -0.046176,
+          "3600": -0.718299
         },
         "outcome_times": {
-          "900": 1798707600
+          "900": 1798707600,
+          "3600": 1798710300
         },
         "missed_horizons": []
       },
@@ -55065,10 +53950,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.0
+          "900": 0.0,
+          "3600": -1.189106
         },
         "outcome_times": {
-          "900": 1798707600
+          "900": 1798707600,
+          "3600": 1798710300
         },
         "missed_horizons": []
       },
@@ -55108,10 +53995,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.883704
+          "900": -0.883704,
+          "3600": -0.424178
         },
         "outcome_times": {
-          "900": 1798707600
+          "900": 1798707600,
+          "3600": 1798710300
         },
         "missed_horizons": []
       },
@@ -55151,10 +54040,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.0
+          "900": 0.0,
+          "3600": -0.714286
         },
         "outcome_times": {
-          "900": 1798707600
+          "900": 1798707600,
+          "3600": 1798710300
         },
         "missed_horizons": []
       },
@@ -55187,10 +54078,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.12507
+          "900": -0.12507,
+          "3600": -0.292955
         },
         "outcome_times": {
-          "900": 1798707600
+          "900": 1798707600,
+          "3600": 1798710300
         },
         "missed_horizons": []
       },
@@ -55230,10 +54123,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.44287
+          "900": -0.44287,
+          "3600": -0.88574
         },
         "outcome_times": {
-          "900": 1798707600
+          "900": 1798707600,
+          "3600": 1798710300
         },
         "missed_horizons": []
       },
@@ -55273,10 +54168,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.0
+          "900": 0.0,
+          "3600": -0.395257
         },
         "outcome_times": {
-          "900": 1798707600
+          "900": 1798707600,
+          "3600": 1798710300
         },
         "missed_horizons": []
       },
@@ -55316,10 +54213,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.337838
+          "900": 0.337838,
+          "3600": -1.351351
         },
         "outcome_times": {
-          "900": 1798707600
+          "900": 1798707600,
+          "3600": 1798710300
         },
         "missed_horizons": []
       },
@@ -55369,10 +54268,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.598882
+          "900": -0.598882,
+          "3600": -0.230413
         },
         "outcome_times": {
-          "900": 1798707600
+          "900": 1798707600,
+          "3600": 1798710300
         },
         "missed_horizons": []
       },
@@ -55405,10 +54306,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.108221
+          "900": -0.108221,
+          "3600": -0.296538
         },
         "outcome_times": {
-          "900": 1798707600
+          "900": 1798707600,
+          "3600": 1798710300
         },
         "missed_horizons": []
       },
@@ -55441,10 +54344,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.267709
+          "900": -0.267709,
+          "3600": -0.540345
         },
         "outcome_times": {
-          "900": 1798707600
+          "900": 1798707600,
+          "3600": 1798710300
         },
         "missed_horizons": []
       },
@@ -55477,10 +54382,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.143919
+          "900": -0.143919,
+          "3600": -0.735294
         },
         "outcome_times": {
-          "900": 1798707600
+          "900": 1798707600,
+          "3600": 1798710300
         },
         "missed_horizons": []
       },
@@ -55523,10 +54430,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.061923
+          "900": 0.061923,
+          "3600": 0.402499
         },
         "outcome_times": {
-          "900": 1798707900
+          "900": 1798707900,
+          "3600": 1798710600
         },
         "missed_horizons": []
       },
@@ -55570,10 +54479,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.632911
+          "900": -0.632911,
+          "3600": 3.111814
         },
         "outcome_times": {
-          "900": 1798707900
+          "900": 1798707900,
+          "3600": 1798710600
         },
         "missed_horizons": []
       },
@@ -55608,10 +54519,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.266972
+          "900": 0.266972,
+          "3600": 0.419527
         },
         "outcome_times": {
-          "900": 1798707900
+          "900": 1798707900,
+          "3600": 1798710600
         },
         "missed_horizons": []
       },
@@ -55655,10 +54568,12 @@
           }
         ],
         "outcomes": {
-          "900": -8.931553
+          "900": -8.931553,
+          "3600": -8.055092
         },
         "outcome_times": {
-          "900": 1798707900
+          "900": 1798707900,
+          "3600": 1798710600
         },
         "missed_horizons": []
       },
@@ -55702,10 +54617,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.01002
+          "900": -0.01002,
+          "3600": 0.196435
         },
         "outcome_times": {
-          "900": 1798707900
+          "900": 1798707900,
+          "3600": 1798710600
         },
         "missed_horizons": []
       },
@@ -55752,10 +54669,12 @@
           }
         ],
         "outcomes": {
-          "900": -2.684564
+          "900": -2.684564,
+          "3600": -2.050708
         },
         "outcome_times": {
-          "900": 1798707900
+          "900": 1798707900,
+          "3600": 1798710600
         },
         "missed_horizons": []
       },
@@ -55788,10 +54707,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.149763
+          "900": 0.149763,
+          "3600": 0.076623
         },
         "outcome_times": {
-          "900": 1798707900
+          "900": 1798707900,
+          "3600": 1798710600
         },
         "missed_horizons": []
       },
@@ -55835,10 +54756,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.061108
+          "900": -0.061108,
+          "3600": -0.039615
         },
         "outcome_times": {
-          "900": 1798707900
+          "900": 1798707900,
+          "3600": 1798710600
         },
         "missed_horizons": []
       },
@@ -55882,10 +54805,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.386399
+          "900": -0.386399,
+          "3600": -0.540958
         },
         "outcome_times": {
-          "900": 1798707900
+          "900": 1798707900,
+          "3600": 1798710600
         },
         "missed_horizons": []
       },
@@ -55916,10 +54841,12 @@
           }
         ],
         "outcomes": {
-          "900": -2.464455
+          "900": -2.464455,
+          "3600": -5.971564
         },
         "outcome_times": {
-          "900": 1798707900
+          "900": 1798707900,
+          "3600": 1798710600
         },
         "missed_horizons": []
       },
@@ -55959,10 +54886,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.973574
+          "900": 0.973574,
+          "3600": 0.305981
         },
         "outcome_times": {
-          "900": 1798707900
+          "900": 1798707900,
+          "3600": 1798710600
         },
         "missed_horizons": []
       },
@@ -56006,10 +54935,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.060852
+          "900": 0.060852,
+          "3600": 0.20284
         },
         "outcome_times": {
-          "900": 1798707900
+          "900": 1798707900,
+          "3600": 1798710600
         },
         "missed_horizons": []
       },
@@ -56059,10 +54990,12 @@
           }
         ],
         "outcomes": {
-          "900": -0.391134
+          "900": -0.391134,
+          "3600": -0.195567
         },
         "outcome_times": {
-          "900": 1798707900
+          "900": 1798707900,
+          "3600": 1798710600
         },
         "missed_horizons": []
       },
@@ -56102,10 +55035,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.0
+          "900": 0.0,
+          "3600": 0.254022
         },
         "outcome_times": {
-          "900": 1798707900
+          "900": 1798707900,
+          "3600": 1798710600
         },
         "missed_horizons": []
       },
@@ -56151,10 +55086,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.285714
+          "900": 0.285714,
+          "3600": 0.0
         },
         "outcome_times": {
-          "900": 1798707900
+          "900": 1798707900,
+          "3600": 1798710600
         },
         "missed_horizons": []
       },
@@ -56194,10 +55131,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.0
+          "900": 0.0,
+          "3600": -0.259034
         },
         "outcome_times": {
-          "900": 1798707900
+          "900": 1798707900,
+          "3600": 1798710600
         },
         "missed_horizons": []
       },
@@ -56319,10 +55258,12 @@
           }
         ],
         "outcomes": {
-          "900": 0.0
+          "900": 0.0,
+          "3600": -0.6673
         },
         "outcome_times": {
-          "900": 1798707900
+          "900": 1798707900,
+          "3600": 1798710600
         },
         "missed_horizons": []
       },
@@ -56361,8 +55302,12 @@
             "direction": "NEUTRAL"
           }
         ],
-        "outcomes": {},
-        "outcome_times": {},
+        "outcomes": {
+          "900": -1.189106
+        },
+        "outcome_times": {
+          "900": 1798709700
+        },
         "missed_horizons": []
       },
       {
@@ -56408,8 +55353,12 @@
             "direction": "NEUTRAL"
           }
         ],
-        "outcomes": {},
-        "outcome_times": {},
+        "outcomes": {
+          "900": 0.0
+        },
+        "outcome_times": {
+          "900": 1798709700
+        },
         "missed_horizons": []
       },
       {
@@ -56447,8 +55396,12 @@
             "direction": "NEUTRAL"
           }
         ],
-        "outcomes": {},
-        "outcome_times": {},
+        "outcomes": {
+          "900": -0.595948
+        },
+        "outcome_times": {
+          "900": 1798709700
+        },
         "missed_horizons": []
       },
       {
@@ -56488,8 +55441,12 @@
             "direction": "SELL"
           }
         ],
-        "outcomes": {},
-        "outcome_times": {},
+        "outcomes": {
+          "900": 0.063136
+        },
+        "outcome_times": {
+          "900": 1798709700
+        },
         "missed_horizons": []
       },
       {
@@ -56518,8 +55475,12 @@
             "direction": "NEUTRAL"
           }
         ],
-        "outcomes": {},
-        "outcome_times": {},
+        "outcomes": {
+          "900": -0.267857
+        },
+        "outcome_times": {
+          "900": 1798709700
+        },
         "missed_horizons": []
       },
       {
@@ -56552,8 +55513,12 @@
             "direction": "BUY"
           }
         ],
-        "outcomes": {},
-        "outcome_times": {},
+        "outcomes": {
+          "900": -0.712589
+        },
+        "outcome_times": {
+          "900": 1798709700
+        },
         "missed_horizons": []
       },
       {
@@ -56591,8 +55556,12 @@
             "direction": "BUY"
           }
         ],
-        "outcomes": {},
-        "outcome_times": {},
+        "outcomes": {
+          "900": -1.320132
+        },
+        "outcome_times": {
+          "900": 1798709700
+        },
         "missed_horizons": []
       },
       {
@@ -56629,8 +55598,12 @@
             "direction": "SELL"
           }
         ],
-        "outcomes": {},
-        "outcome_times": {},
+        "outcomes": {
+          "900": 0.152286
+        },
+        "outcome_times": {
+          "900": 1798709700
+        },
         "missed_horizons": []
       },
       {
@@ -56678,8 +55651,12 @@
             "direction": "BUY"
           }
         ],
-        "outcomes": {},
-        "outcome_times": {},
+        "outcomes": {
+          "900": -0.044758
+        },
+        "outcome_times": {
+          "900": 1798709700
+        },
         "missed_horizons": []
       },
       {
@@ -56719,8 +55696,12 @@
             "direction": "BUY"
           }
         ],
-        "outcomes": {},
-        "outcome_times": {},
+        "outcomes": {
+          "900": -0.01651
+        },
+        "outcome_times": {
+          "900": 1798709700
+        },
         "missed_horizons": []
       },
       {
@@ -56766,8 +55747,12 @@
             "direction": "BUY"
           }
         ],
-        "outcomes": {},
-        "outcome_times": {},
+        "outcomes": {
+          "900": -0.235567
+        },
+        "outcome_times": {
+          "900": 1798709700
+        },
         "missed_horizons": []
       },
       {
@@ -56816,8 +55801,12 @@
             "direction": "SELL"
           }
         ],
-        "outcomes": {},
-        "outcome_times": {},
+        "outcomes": {
+          "900": 0.168487
+        },
+        "outcome_times": {
+          "900": 1798709700
+        },
         "missed_horizons": []
       },
       {
@@ -56846,8 +55835,12 @@
             "direction": "NEUTRAL"
           }
         ],
-        "outcomes": {},
-        "outcome_times": {},
+        "outcomes": {
+          "900": 0.026504
+        },
+        "outcome_times": {
+          "900": 1798709700
+        },
         "missed_horizons": []
       },
       {
@@ -56879,8 +55872,12 @@
             "direction": "NEUTRAL"
           }
         ],
-        "outcomes": {},
-        "outcome_times": {},
+        "outcomes": {
+          "900": -0.07657
+        },
+        "outcome_times": {
+          "900": 1798709700
+        },
         "missed_horizons": []
       },
       {
@@ -56909,8 +55906,12 @@
             "direction": "SELL"
           }
         ],
-        "outcomes": {},
-        "outcome_times": {},
+        "outcomes": {
+          "900": 0.41021
+        },
+        "outcome_times": {
+          "900": 1798709700
+        },
         "missed_horizons": []
       },
       {
@@ -56944,8 +55945,12 @@
             "direction": "NEUTRAL"
           }
         ],
-        "outcomes": {},
-        "outcome_times": {},
+        "outcomes": {
+          "900": 0.005843
+        },
+        "outcome_times": {
+          "900": 1798709700
+        },
         "missed_horizons": []
       },
       {
@@ -56985,8 +55990,12 @@
             "direction": "NEUTRAL"
           }
         ],
-        "outcomes": {},
-        "outcome_times": {},
+        "outcomes": {
+          "900": -0.493733
+        },
+        "outcome_times": {
+          "900": 1798709700
+        },
         "missed_horizons": []
       },
       {
@@ -57019,8 +56028,12 @@
             "direction": "NEUTRAL"
           }
         ],
-        "outcomes": {},
-        "outcome_times": {},
+        "outcomes": {
+          "900": -0.239917
+        },
+        "outcome_times": {
+          "900": 1798709700
+        },
         "missed_horizons": []
       },
       {
@@ -57052,8 +56065,12 @@
             "direction": "NEUTRAL"
           }
         ],
-        "outcomes": {},
-        "outcome_times": {},
+        "outcomes": {
+          "900": 0.000317
+        },
+        "outcome_times": {
+          "900": 1798709700
+        },
         "missed_horizons": []
       },
       {
@@ -57082,8 +56099,12 @@
             "direction": "NEUTRAL"
           }
         ],
-        "outcomes": {},
-        "outcome_times": {},
+        "outcomes": {
+          "900": -0.232919
+        },
+        "outcome_times": {
+          "900": 1798709700
+        },
         "missed_horizons": []
       },
       {
@@ -57133,8 +56154,12 @@
             "direction": "NEUTRAL"
           }
         ],
-        "outcomes": {},
-        "outcome_times": {},
+        "outcomes": {
+          "900": -1.855469
+        },
+        "outcome_times": {
+          "900": 1798709700
+        },
         "missed_horizons": []
       },
       {
@@ -57163,8 +56188,12 @@
             "direction": "NEUTRAL"
           }
         ],
-        "outcomes": {},
-        "outcome_times": {},
+        "outcomes": {
+          "900": -0.194498
+        },
+        "outcome_times": {
+          "900": 1798709700
+        },
         "missed_horizons": []
       },
       {
@@ -57202,8 +56231,12 @@
             "direction": "NEUTRAL"
           }
         ],
-        "outcomes": {},
-        "outcome_times": {},
+        "outcomes": {
+          "900": -0.587878
+        },
+        "outcome_times": {
+          "900": 1798709700
+        },
         "missed_horizons": []
       },
       {
@@ -57255,8 +56288,12 @@
             "direction": "NEUTRAL"
           }
         ],
-        "outcomes": {},
-        "outcome_times": {},
+        "outcomes": {
+          "900": 0.926539
+        },
+        "outcome_times": {
+          "900": 1798709700
+        },
         "missed_horizons": []
       },
       {
@@ -57294,8 +56331,12 @@
             "direction": "NEUTRAL"
           }
         ],
-        "outcomes": {},
-        "outcome_times": {},
+        "outcomes": {
+          "900": 0.254022
+        },
+        "outcome_times": {
+          "900": 1798709700
+        },
         "missed_horizons": []
       },
       {
@@ -57347,8 +56388,12 @@
             "direction": "SELL"
           }
         ],
-        "outcomes": {},
-        "outcome_times": {},
+        "outcomes": {
+          "900": 0.285714
+        },
+        "outcome_times": {
+          "900": 1798709700
+        },
         "missed_horizons": []
       },
       {
@@ -57386,8 +56431,12 @@
             "direction": "NEUTRAL"
           }
         ],
-        "outcomes": {},
-        "outcome_times": {},
+        "outcomes": {
+          "900": -0.142857
+        },
+        "outcome_times": {
+          "900": 1798709700
+        },
         "missed_horizons": []
       },
       {
@@ -57485,6 +56534,1229 @@
         "patterns": [
           {
             "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {
+          "900": -0.061843
+        },
+        "outcome_times": {
+          "900": 1798710000
+        },
+        "missed_horizons": []
+      },
+      {
+        "symbol": "x-usdt",
+        "candle_time": 1798711800,
+        "timestamp": 1798712149,
+        "entry": 3.41e-06,
+        "volume_ratio": 0.0,
+        "buy_pressure": null,
+        "sell_pressure": null,
+        "rsi_14": 0.0,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 3.507e-06,
+          "0.382": 3.4865e-06,
+          "0.5": 3.47e-06,
+          "0.618": 3.4535e-06,
+          "0.786": 3.43e-06
+        },
+        "candlestick_patterns": [
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {},
+        "outcome_times": {},
+        "missed_horizons": []
+      },
+      {
+        "symbol": "xpl-usdt",
+        "candle_time": 1798711800,
+        "timestamp": 1798712152,
+        "entry": 0.02562,
+        "volume_ratio": 0.0,
+        "buy_pressure": 81.9358,
+        "sell_pressure": 18.0642,
+        "rsi_14": 0.0,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 0.02595672,
+          "0.382": 0.02588664,
+          "0.5": 0.02583,
+          "0.618": 0.02577336,
+          "0.786": 0.02569272
+        },
+        "candlestick_patterns": [
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {},
+        "outcome_times": {},
+        "missed_horizons": []
+      },
+      {
+        "symbol": "not-usdt",
+        "candle_time": 1798711800,
+        "timestamp": 1798712155,
+        "entry": 0.0002817,
+        "volume_ratio": 0.0,
+        "buy_pressure": 43.7958,
+        "sell_pressure": 56.2042,
+        "rsi_14": 68.5714,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 0.0002891096,
+          "0.382": 0.0002874452,
+          "0.5": 0.0002861,
+          "0.618": 0.0002847548,
+          "0.786": 0.0002828396
+        },
+        "candlestick_patterns": [
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {},
+        "outcome_times": {},
+        "missed_horizons": []
+      },
+      {
+        "symbol": "dexe-usdt",
+        "candle_time": 1798711800,
+        "timestamp": 1798712158,
+        "entry": 0.834,
+        "volume_ratio": 0.0,
+        "buy_pressure": 91.7174,
+        "sell_pressure": 8.2826,
+        "rsi_14": 0.0,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 0.847752,
+          "0.382": 0.845124,
+          "0.5": 0.843,
+          "0.618": 0.840876,
+          "0.786": 0.837852
+        },
+        "candlestick_patterns": [
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {},
+        "outcome_times": {},
+        "missed_horizons": []
+      },
+      {
+        "symbol": "btc-usdt",
+        "candle_time": 1798711800,
+        "timestamp": 1798712161,
+        "entry": 50968.23,
+        "volume_ratio": 0.35843,
+        "buy_pressure": 86.4438,
+        "sell_pressure": 13.5562,
+        "rsi_14": 52.5369,
+        "ichimoku_event": null,
+        "supports": [
+          50683.36666666667
+        ],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 51214.5432,
+          "0.382": 51106.6784,
+          "0.5": 51019.5,
+          "0.618": 50932.3216,
+          "0.786": 50808.2032
+        },
+        "candlestick_patterns": [],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {},
+        "outcome_times": {},
+        "missed_horizons": []
+      },
+      {
+        "symbol": "dogs-usdt",
+        "candle_time": 1798711800,
+        "timestamp": 1798712164,
+        "entry": 2.247e-05,
+        "volume_ratio": 1.62735,
+        "buy_pressure": 20.2483,
+        "sell_pressure": 79.7517,
+        "rsi_14": 48.8889,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 2.28295e-05,
+          "0.382": 2.27302e-05,
+          "0.5": 2.265e-05,
+          "0.618": 2.25698e-05,
+          "0.786": 2.24555e-05
+        },
+        "candlestick_patterns": [
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {},
+        "outcome_times": {},
+        "missed_horizons": []
+      },
+      {
+        "symbol": "ena-usdt",
+        "candle_time": 1798711800,
+        "timestamp": 1798712167,
+        "entry": 0.126,
+        "volume_ratio": 0.0,
+        "buy_pressure": 93.2374,
+        "sell_pressure": 6.7626,
+        "rsi_14": 35.2941,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 0.1297548,
+          "0.382": 0.1289226,
+          "0.5": 0.12825,
+          "0.618": 0.1275774,
+          "0.786": 0.1266198
+        },
+        "candlestick_patterns": [
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {},
+        "outcome_times": {},
+        "missed_horizons": []
+      },
+      {
+        "symbol": "blur-usdt",
+        "candle_time": 1798711800,
+        "timestamp": 1798712170,
+        "entry": 0.00299,
+        "volume_ratio": 0.0,
+        "buy_pressure": 10.1866,
+        "sell_pressure": 89.8134,
+        "rsi_14": 52.9412,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 0.00298808,
+          "0.382": 0.00295596,
+          "0.5": 0.00293,
+          "0.618": 0.00290404,
+          "0.786": 0.00286708
+        },
+        "candlestick_patterns": [
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "سقف دوقلو",
+            "direction": "SELL"
+          },
+          {
+            "name": "کف سه‌قلو",
+            "direction": "BUY"
+          },
+          {
+            "name": "مثلث نزولی",
+            "direction": "SELL"
+          },
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "تناقض الگوهای صعودی و نزولی؛ جهت نامشخص",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {},
+        "outcome_times": {},
+        "missed_horizons": []
+      },
+      {
+        "symbol": "zec-usdt",
+        "candle_time": 1798711800,
+        "timestamp": 1798712173,
+        "entry": 1052.54,
+        "volume_ratio": 1.1671,
+        "buy_pressure": null,
+        "sell_pressure": null,
+        "rsi_14": 63.0262,
+        "ichimoku_event": null,
+        "supports": [
+          1040.2525,
+          1035.8899999999999
+        ],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 1046.58436,
+          "0.382": 1035.19782,
+          "0.5": 1025.995,
+          "0.618": 1016.79218,
+          "0.786": 1003.68986
+        },
+        "candlestick_patterns": [],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {},
+        "outcome_times": {},
+        "missed_horizons": []
+      },
+      {
+        "symbol": "eth-usdt",
+        "candle_time": 1798711800,
+        "timestamp": 1798712176,
+        "entry": 1636.09,
+        "volume_ratio": 0.65551,
+        "buy_pressure": 69.1827,
+        "sell_pressure": 30.8173,
+        "rsi_14": 53.9402,
+        "ichimoku_event": null,
+        "supports": [
+          1623.56
+        ],
+        "resistances": [
+          1651.0
+        ],
+        "fibonacci_80_candles": {
+          "0.236": 1645.06632,
+          "0.382": 1640.77684,
+          "0.5": 1637.31,
+          "0.618": 1633.84316,
+          "0.786": 1628.90732
+        },
+        "candlestick_patterns": [],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {},
+        "outcome_times": {},
+        "missed_horizons": []
+      },
+      {
+        "symbol": "sol-usdt",
+        "candle_time": 1798711800,
+        "timestamp": 1798712179,
+        "entry": 60.806,
+        "volume_ratio": 0.22684,
+        "buy_pressure": 76.7054,
+        "sell_pressure": 23.2946,
+        "rsi_14": 53.7893,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 61.20202,
+          "0.382": 61.04799,
+          "0.5": 60.9235,
+          "0.618": 60.79901,
+          "0.786": 60.62177
+        },
+        "candlestick_patterns": [],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {},
+        "outcome_times": {},
+        "missed_horizons": []
+      },
+      {
+        "symbol": "xrp-usdt",
+        "candle_time": 1798711800,
+        "timestamp": 1798712182,
+        "entry": 0.75983,
+        "volume_ratio": 0.32755,
+        "buy_pressure": 82.8403,
+        "sell_pressure": 17.1597,
+        "rsi_14": 34.2032,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 0.76894752,
+          "0.382": 0.76673124,
+          "0.5": 0.76494,
+          "0.618": 0.76314876,
+          "0.786": 0.76059852
+        },
+        "candlestick_patterns": [],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "کاهش عمق اصلاح نزدیک حمایت",
+            "direction": "SELL"
+          }
+        ],
+        "outcomes": {},
+        "outcome_times": {},
+        "missed_horizons": []
+      },
+      {
+        "symbol": "xaut-usdt",
+        "candle_time": 1798711800,
+        "timestamp": 1798712185,
+        "entry": 3567.1,
+        "volume_ratio": 0.14688,
+        "buy_pressure": 9.8377,
+        "sell_pressure": 90.1623,
+        "rsi_14": 68.4896,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [
+          3573.45,
+          3582.45
+        ],
+        "fibonacci_80_candles": {
+          "0.236": 3576.504,
+          "0.382": 3571.248,
+          "0.5": 3567.0,
+          "0.618": 3562.752,
+          "0.786": 3556.704
+        },
+        "candlestick_patterns": [
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {},
+        "outcome_times": {},
+        "missed_horizons": []
+      },
+      {
+        "symbol": "near-usdt",
+        "candle_time": 1798711800,
+        "timestamp": 1798712188,
+        "entry": 2.638,
+        "volume_ratio": 1.20276,
+        "buy_pressure": 43.599,
+        "sell_pressure": 56.401,
+        "rsi_14": 56.5217,
+        "ichimoku_event": null,
+        "supports": [
+          2.603,
+          2.6
+        ],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 2.650772,
+          "0.382": 2.640114,
+          "0.5": 2.6315,
+          "0.618": 2.622886,
+          "0.786": 2.610622
+        },
+        "candlestick_patterns": [
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {},
+        "outcome_times": {},
+        "missed_horizons": []
+      },
+      {
+        "symbol": "banana-usdt",
+        "candle_time": 1798711800,
+        "timestamp": 1798712191,
+        "entry": 3.91,
+        "volume_ratio": 0.0,
+        "buy_pressure": 84.0753,
+        "sell_pressure": 15.9247,
+        "rsi_14": 56.3877,
+        "ichimoku_event": null,
+        "supports": [
+          3.6915
+        ],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 4.257708,
+          "0.382": 4.148646,
+          "0.5": 4.0605,
+          "0.618": 3.972354,
+          "0.786": 3.846858
+        },
+        "candlestick_patterns": [
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "کف دوقلو",
+            "direction": "BUY"
+          },
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {},
+        "outcome_times": {},
+        "missed_horizons": []
+      },
+      {
+        "symbol": "enj-usdt",
+        "candle_time": 1798711800,
+        "timestamp": 1798712194,
+        "entry": 0.02209,
+        "volume_ratio": 0.60724,
+        "buy_pressure": 62.0491,
+        "sell_pressure": 37.9509,
+        "rsi_14": 34.7826,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 0.02514408,
+          "0.382": 0.02416296,
+          "0.5": 0.02337,
+          "0.618": 0.02257704,
+          "0.786": 0.02144808
+        },
+        "candlestick_patterns": [
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "پرچم نزولی",
+            "direction": "SELL"
+          },
+          {
+            "name": "پرچم سه‌گوش نزولی",
+            "direction": "SELL"
+          },
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {},
+        "outcome_times": {},
+        "missed_horizons": []
+      },
+      {
+        "symbol": "doge-usdt",
+        "candle_time": 1798711800,
+        "timestamp": 1798712196,
+        "entry": 0.0478636,
+        "volume_ratio": 0.13877,
+        "buy_pressure": 84.8882,
+        "sell_pressure": 15.1118,
+        "rsi_14": 48.3806,
+        "ichimoku_event": null,
+        "supports": [
+          0.04781396666666667
+        ],
+        "resistances": [
+          0.04811765,
+          0.04825505
+        ],
+        "fibonacci_80_candles": {
+          "0.236": 0.0481291188,
+          "0.382": 0.0480295906,
+          "0.5": 0.04794915,
+          "0.618": 0.0478687094,
+          "0.786": 0.0477541838
+        },
+        "candlestick_patterns": [
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {},
+        "outcome_times": {},
+        "missed_horizons": []
+      },
+      {
+        "symbol": "strk-usdt",
+        "candle_time": 1798711800,
+        "timestamp": 1798712199,
+        "entry": 0.07854,
+        "volume_ratio": 0.21784,
+        "buy_pressure": 13.4629,
+        "sell_pressure": 86.5371,
+        "rsi_14": 54.0379,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [
+          0.08357999999999999
+        ],
+        "fibonacci_80_candles": {
+          "0.236": 0.08265692,
+          "0.382": 0.08141154,
+          "0.5": 0.080405,
+          "0.618": 0.07939846,
+          "0.786": 0.07796542
+        },
+        "candlestick_patterns": [
+          {
+            "name": "ستاره صبحگاهی",
+            "direction": "BUY"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "سقف سه‌قلو",
+            "direction": "SELL"
+          },
+          {
+            "name": "مثلث متقارن",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "پرچم نزولی",
+            "direction": "SELL"
+          },
+          {
+            "name": "پرچم سه‌گوش نزولی",
+            "direction": "SELL"
+          },
+          {
+            "name": "ستاره صبحگاهی",
+            "direction": "BUY"
+          },
+          {
+            "name": "تناقض الگوهای صعودی و نزولی؛ جهت نامشخص",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {},
+        "outcome_times": {},
+        "missed_horizons": []
+      },
+      {
+        "symbol": "trx-usdt",
+        "candle_time": 1798711800,
+        "timestamp": 1798712202,
+        "entry": 0.28679,
+        "volume_ratio": 0.37793,
+        "buy_pressure": 31.5922,
+        "sell_pressure": 68.4078,
+        "rsi_14": 41.6309,
+        "ichimoku_event": null,
+        "supports": [
+          0.28600499999999995
+        ],
+        "resistances": [
+          0.28996
+        ],
+        "fibonacci_80_candles": {
+          "0.236": 0.28904836,
+          "0.382": 0.28846582,
+          "0.5": 0.287995,
+          "0.618": 0.28752418,
+          "0.786": 0.28685386
+        },
+        "candlestick_patterns": [],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {},
+        "outcome_times": {},
+        "missed_horizons": []
+      },
+      {
+        "symbol": "bnb-usdt",
+        "candle_time": 1798711800,
+        "timestamp": 1798712205,
+        "entry": 474.3124,
+        "volume_ratio": 0.00446,
+        "buy_pressure": 29.0837,
+        "sell_pressure": 70.9163,
+        "rsi_14": 56.7399,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [
+          476.7062,
+          478.646
+        ],
+        "fibonacci_80_candles": {
+          "0.236": 476.97512,
+          "0.382": 475.94144,
+          "0.5": 475.106,
+          "0.618": 474.27056,
+          "0.786": 473.08112
+        },
+        "candlestick_patterns": [
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "کاهش عمق اصلاح نزدیک مقاومت",
+            "direction": "BUY"
+          }
+        ],
+        "outcomes": {},
+        "outcome_times": {},
+        "missed_horizons": []
+      },
+      {
+        "symbol": "ada-usdt",
+        "candle_time": 1798711800,
+        "timestamp": 1798712208,
+        "entry": 0.129,
+        "volume_ratio": 0.0,
+        "buy_pressure": 88.8676,
+        "sell_pressure": 11.1324,
+        "rsi_14": 43.3333,
+        "ichimoku_event": "touch",
+        "supports": [],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 0.1295224,
+          "0.382": 0.1292888,
+          "0.5": 0.1291,
+          "0.618": 0.1289112,
+          "0.786": 0.1286424
+        },
+        "candlestick_patterns": [
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {},
+        "outcome_times": {},
+        "missed_horizons": []
+      },
+      {
+        "symbol": "pump-usdt",
+        "candle_time": 1798711800,
+        "timestamp": 1798712211,
+        "entry": 0.00359,
+        "volume_ratio": 0.0,
+        "buy_pressure": 4.7247,
+        "sell_pressure": 95.2753,
+        "rsi_14": 33.871,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 0.003709912,
+          "0.382": 0.003679544,
+          "0.5": 0.003655,
+          "0.618": 0.003630456,
+          "0.786": 0.003595512
+        },
+        "candlestick_patterns": [
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {},
+        "outcome_times": {},
+        "missed_horizons": []
+      },
+      {
+        "symbol": "uni-usdt",
+        "candle_time": 1798711800,
+        "timestamp": 1798712214,
+        "entry": 4.97,
+        "volume_ratio": 10.86201,
+        "buy_pressure": 92.6631,
+        "sell_pressure": 7.3369,
+        "rsi_14": 69.7917,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 5.007724,
+          "0.382": 4.987138,
+          "0.5": 4.9705,
+          "0.618": 4.953862,
+          "0.786": 4.930174
+        },
+        "candlestick_patterns": [
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {},
+        "outcome_times": {},
+        "missed_horizons": []
+      },
+      {
+        "symbol": "gram-usdt",
+        "candle_time": 1798711800,
+        "timestamp": 1798712216,
+        "entry": 0.704,
+        "volume_ratio": 1.46098,
+        "buy_pressure": 81.2757,
+        "sell_pressure": 18.7243,
+        "rsi_14": 52.6316,
+        "ichimoku_event": null,
+        "supports": [
+          0.6999999999999998,
+          0.699
+        ],
+        "resistances": [
+          0.705,
+          0.707
+        ],
+        "fibonacci_80_candles": {
+          "0.236": 0.707404,
+          "0.382": 0.705798,
+          "0.5": 0.7045,
+          "0.618": 0.703202,
+          "0.786": 0.701354
+        },
+        "candlestick_patterns": [
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "چکش",
+            "direction": "BUY"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "چکش",
+            "direction": "BUY"
+          }
+        ],
+        "outcomes": {},
+        "outcome_times": {},
+        "missed_horizons": []
+      },
+      {
+        "symbol": "paxg-usdt",
+        "candle_time": 1798711800,
+        "timestamp": 1798712219,
+        "entry": 3552.0,
+        "volume_ratio": 0.0,
+        "buy_pressure": 69.6038,
+        "sell_pressure": 30.3962,
+        "rsi_14": 100.0,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 3558.796,
+          "0.382": 3553.102,
+          "0.5": 3548.5,
+          "0.618": 3543.898,
+          "0.786": 3537.346
+        },
+        "candlestick_patterns": [
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {},
+        "outcome_times": {},
+        "missed_horizons": []
+      },
+      {
+        "symbol": "bank-usdt",
+        "candle_time": 1798711800,
+        "timestamp": 1798712222,
+        "entry": 0.0154,
+        "volume_ratio": 8.27429,
+        "buy_pressure": 48.0133,
+        "sell_pressure": 51.9867,
+        "rsi_14": 56.3218,
+        "ichimoku_event": null,
+        "supports": [
+          0.01511
+        ],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 0.01624632,
+          "0.382": 0.01597184,
+          "0.5": 0.01575,
+          "0.618": 0.01552816,
+          "0.786": 0.01521232
+        },
+        "candlestick_patterns": [
+          {
+            "name": "ستاره ثاقب",
+            "direction": "SELL"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مثلث صعودی",
+            "direction": "BUY"
+          },
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "ستاره ثاقب",
+            "direction": "SELL"
+          },
+          {
+            "name": "تناقض الگوهای صعودی و نزولی؛ جهت نامشخص",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {},
+        "outcome_times": {},
+        "missed_horizons": []
+      },
+      {
+        "symbol": "red-usdt",
+        "candle_time": 1798711800,
+        "timestamp": 1798712225,
+        "entry": 0.1007,
+        "volume_ratio": 4.10325,
+        "buy_pressure": 89.5518,
+        "sell_pressure": 10.4482,
+        "rsi_14": 23.913,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [
+          0.1068
+        ],
+        "fibonacci_80_candles": {
+          "0.236": 0.1281488,
+          "0.382": 0.1224256,
+          "0.5": 0.1178,
+          "0.618": 0.1131744,
+          "0.786": 0.1065888
+        },
+        "candlestick_patterns": [],
+        "patterns": [
+          {
+            "name": "سقف دوقلو",
+            "direction": "SELL"
+          }
+        ],
+        "outcomes": {},
+        "outcome_times": {},
+        "missed_horizons": []
+      },
+      {
+        "symbol": "link-usdt",
+        "candle_time": 1798711800,
+        "timestamp": 1798712228,
+        "entry": 7.7,
+        "volume_ratio": 0.0,
+        "buy_pressure": 62.1053,
+        "sell_pressure": 37.8947,
+        "rsi_14": 41.7323,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 7.801104,
+          "0.382": 7.773948,
+          "0.5": 7.752,
+          "0.618": 7.730052,
+          "0.786": 7.698804
+        },
+        "candlestick_patterns": [
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {},
+        "outcome_times": {},
+        "missed_horizons": []
+      },
+      {
+        "symbol": "1m_pepe-usdt",
+        "candle_time": 1798711800,
+        "timestamp": 1798712231,
+        "entry": 3.8799,
+        "volume_ratio": 4.06977,
+        "buy_pressure": null,
+        "sell_pressure": null,
+        "rsi_14": 34.6442,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [
+          3.92,
+          3.9567
+        ],
+        "fibonacci_80_candles": {
+          "0.236": 3.9716884,
+          "0.382": 3.9522558,
+          "0.5": 3.93655,
+          "0.618": 3.9208442,
+          "0.786": 3.8984834
+        },
+        "candlestick_patterns": [
+          {
+            "name": "پوشای صعودی",
+            "direction": "BUY"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "پوشای صعودی",
+            "direction": "BUY"
+          },
+          {
+            "name": "کاهش عمق اصلاح نزدیک حمایت",
+            "direction": "SELL"
+          },
+          {
+            "name": "تناقض الگوهای صعودی و نزولی؛ جهت نامشخص",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {},
+        "outcome_times": {},
+        "missed_horizons": []
+      },
+      {
+        "symbol": "aave-usdt",
+        "candle_time": 1798711800,
+        "timestamp": 1798712234,
+        "entry": 96.59,
+        "volume_ratio": 0.0,
+        "buy_pressure": 81.0879,
+        "sell_pressure": 18.9121,
+        "rsi_14": 38.8489,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 98.24244,
+          "0.382": 97.77378,
+          "0.5": 97.395,
+          "0.618": 97.01622,
+          "0.786": 96.47694
+        },
+        "candlestick_patterns": [
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "دوجی",
             "direction": "NEUTRAL"
           }
         ],
@@ -87357,44 +87629,1311 @@
           "86400": 1798708500
         },
         "missed_horizons": []
+      },
+      {
+        "symbol": "not-usdt",
+        "candle_time": 1798624800,
+        "timestamp": 1798625178,
+        "entry": 0.0002765,
+        "volume_ratio": 0.21578,
+        "buy_pressure": 65.0844,
+        "sell_pressure": 34.9156,
+        "rsi_14": 75.8621,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 0.000276348,
+          "0.382": 0.000275326,
+          "0.5": 0.0002745,
+          "0.618": 0.000273674,
+          "0.786": 0.000272498
+        },
+        "candlestick_patterns": [
+          {
+            "name": "پوشای صعودی",
+            "direction": "BUY"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "پوشای صعودی",
+            "direction": "BUY"
+          }
+        ],
+        "outcomes": {
+          "900": 0.0,
+          "3600": -0.325497,
+          "14400": 0.542495,
+          "86400": 2.278481
+        },
+        "outcome_times": {
+          "900": 1798625700,
+          "3600": 1798628400,
+          "14400": 1798639200,
+          "86400": 1798711200
+        },
+        "missed_horizons": []
+      },
+      {
+        "symbol": "dexe-usdt",
+        "candle_time": 1798624800,
+        "timestamp": 1798625180,
+        "entry": 0.836,
+        "volume_ratio": 0.0,
+        "buy_pressure": 50.1166,
+        "sell_pressure": 49.8834,
+        "rsi_14": 33.3333,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 0.835044,
+          "0.382": 0.831978,
+          "0.5": 0.8295,
+          "0.618": 0.827022,
+          "0.786": 0.823494
+        },
+        "candlestick_patterns": [
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {
+          "900": 0.0,
+          "3600": -0.119617,
+          "14400": -0.239234,
+          "86400": -0.239234
+        },
+        "outcome_times": {
+          "900": 1798625700,
+          "3600": 1798628400,
+          "14400": 1798639200,
+          "86400": 1798711200
+        },
+        "missed_horizons": []
+      },
+      {
+        "symbol": "btc-usdt",
+        "candle_time": 1798624800,
+        "timestamp": 1798625182,
+        "entry": 48639.91,
+        "volume_ratio": 0.03377,
+        "buy_pressure": 0.0,
+        "sell_pressure": 100.0,
+        "rsi_14": 45.4809,
+        "ichimoku_event": null,
+        "supports": [
+          48458.88250000001
+        ],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 48640.4,
+          "0.382": 48479.8,
+          "0.5": 48350.0,
+          "0.618": 48220.2,
+          "0.786": 48035.4
+        },
+        "candlestick_patterns": [
+          {
+            "name": "ستاره صبحگاهی",
+            "direction": "BUY"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "ستاره صبحگاهی",
+            "direction": "BUY"
+          },
+          {
+            "name": "کاهش عمق اصلاح نزدیک حمایت",
+            "direction": "SELL"
+          }
+        ],
+        "outcomes": {
+          "900": -0.089536,
+          "3600": 0.346855,
+          "14400": 0.302406,
+          "86400": 4.427475
+        },
+        "outcome_times": {
+          "900": 1798625700,
+          "3600": 1798628400,
+          "14400": 1798639200,
+          "86400": 1798711200
+        },
+        "missed_horizons": []
+      },
+      {
+        "symbol": "dogs-usdt",
+        "candle_time": 1798624800,
+        "timestamp": 1798625184,
+        "entry": 2.241e-05,
+        "volume_ratio": 0.15149,
+        "buy_pressure": 26.0992,
+        "sell_pressure": 73.9008,
+        "rsi_14": 38.3721,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 2.24257e-05,
+          "0.382": 2.22622e-05,
+          "0.5": 2.213e-05,
+          "0.618": 2.19978e-05,
+          "0.786": 2.18097e-05
+        },
+        "candlestick_patterns": [
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {
+          "900": 0.0,
+          "3600": 0.356983,
+          "14400": -0.044623,
+          "86400": 0.133869
+        },
+        "outcome_times": {
+          "900": 1798625700,
+          "3600": 1798628400,
+          "14400": 1798639200,
+          "86400": 1798711200
+        },
+        "missed_horizons": []
+      },
+      {
+        "symbol": "ena-usdt",
+        "candle_time": 1798624800,
+        "timestamp": 1798625186,
+        "entry": 0.1245,
+        "volume_ratio": 0.09269,
+        "buy_pressure": 92.0621,
+        "sell_pressure": 7.9379,
+        "rsi_14": 71.4286,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 0.1231592,
+          "0.382": 0.1220204,
+          "0.5": 0.1211,
+          "0.618": 0.1201796,
+          "0.786": 0.1188692
+        },
+        "candlestick_patterns": [
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "کاهش عمق اصلاح نزدیک مقاومت",
+            "direction": "BUY"
+          }
+        ],
+        "outcomes": {
+          "900": 0.0,
+          "3600": 1.686747,
+          "14400": 0.963855,
+          "86400": 1.204819
+        },
+        "outcome_times": {
+          "900": 1798625700,
+          "3600": 1798628400,
+          "14400": 1798639200,
+          "86400": 1798711200
+        },
+        "missed_horizons": []
+      },
+      {
+        "symbol": "blur-usdt",
+        "candle_time": 1798624800,
+        "timestamp": 1798625188,
+        "entry": 0.00265,
+        "volume_ratio": 0.0,
+        "buy_pressure": 93.6688,
+        "sell_pressure": 6.3312,
+        "rsi_14": 0.0,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 0.00269348,
+          "0.382": 0.00268326,
+          "0.5": 0.002675,
+          "0.618": 0.00266674,
+          "0.786": 0.00265498
+        },
+        "candlestick_patterns": [
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {
+          "900": 0.0,
+          "3600": 0.0,
+          "14400": 3.396226,
+          "86400": 10.188679
+        },
+        "outcome_times": {
+          "900": 1798625700,
+          "3600": 1798628400,
+          "14400": 1798639200,
+          "86400": 1798711200
+        },
+        "missed_horizons": []
+      },
+      {
+        "symbol": "zec-usdt",
+        "candle_time": 1798624800,
+        "timestamp": 1798625189,
+        "entry": 933.76,
+        "volume_ratio": 1.8223,
+        "buy_pressure": 31.6299,
+        "sell_pressure": 68.3701,
+        "rsi_14": 17.8879,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [
+          940.495
+        ],
+        "fibonacci_80_candles": {
+          "0.236": 936.164,
+          "0.382": 921.418,
+          "0.5": 909.5,
+          "0.618": 897.582,
+          "0.786": 880.614
+        },
+        "candlestick_patterns": [
+          {
+            "name": "پوشای صعودی",
+            "direction": "BUY"
+          },
+          {
+            "name": "ستاره صبحگاهی",
+            "direction": "BUY"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "پوشای صعودی",
+            "direction": "BUY"
+          },
+          {
+            "name": "ستاره صبحگاهی",
+            "direction": "BUY"
+          }
+        ],
+        "outcomes": {
+          "900": 0.346984,
+          "3600": 0.674692,
+          "14400": 2.374272,
+          "86400": 12.250471
+        },
+        "outcome_times": {
+          "900": 1798625700,
+          "3600": 1798628400,
+          "14400": 1798639200,
+          "86400": 1798711200
+        },
+        "missed_horizons": []
+      },
+      {
+        "symbol": "eth-usdt",
+        "candle_time": 1798624800,
+        "timestamp": 1798625191,
+        "entry": 1570.67,
+        "volume_ratio": 0.41132,
+        "buy_pressure": 72.4585,
+        "sell_pressure": 27.5415,
+        "rsi_14": 36.5369,
+        "ichimoku_event": null,
+        "supports": [
+          1568.4099999999999
+        ],
+        "resistances": [
+          1580.2166666666665
+        ],
+        "fibonacci_80_candles": {
+          "0.236": 1569.85644,
+          "0.382": 1563.03678,
+          "0.5": 1557.525,
+          "0.618": 1552.01322,
+          "0.786": 1544.16594
+        },
+        "candlestick_patterns": [],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {
+          "900": 0.243845,
+          "3600": 0.457766,
+          "14400": 0.448216,
+          "86400": 3.841036
+        },
+        "outcome_times": {
+          "900": 1798625700,
+          "3600": 1798628400,
+          "14400": 1798639200,
+          "86400": 1798711200
+        },
+        "missed_horizons": []
+      },
+      {
+        "symbol": "sol-usdt",
+        "candle_time": 1798624800,
+        "timestamp": 1798625197,
+        "entry": 60.204,
+        "volume_ratio": 1.34504,
+        "buy_pressure": 34.7187,
+        "sell_pressure": 65.2813,
+        "rsi_14": 34.4624,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 60.434136,
+          "0.382": 60.145932,
+          "0.5": 59.913,
+          "0.618": 59.680068,
+          "0.786": 59.348436
+        },
+        "candlestick_patterns": [
+          {
+            "name": "پوشای صعودی",
+            "direction": "BUY"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "پوشای صعودی",
+            "direction": "BUY"
+          }
+        ],
+        "outcomes": {
+          "900": 0.102983,
+          "3600": 0.275729,
+          "14400": 0.40695,
+          "86400": 0.948442
+        },
+        "outcome_times": {
+          "900": 1798625700,
+          "3600": 1798628400,
+          "14400": 1798639200,
+          "86400": 1798711200
+        },
+        "missed_horizons": []
+      },
+      {
+        "symbol": "xrp-usdt",
+        "candle_time": 1798624800,
+        "timestamp": 1798625194,
+        "entry": 0.75721,
+        "volume_ratio": 2.21092,
+        "buy_pressure": 91.0017,
+        "sell_pressure": 8.9983,
+        "rsi_14": 33.4126,
+        "ichimoku_event": null,
+        "supports": [
+          0.7569566666666666
+        ],
+        "resistances": [
+          0.76278,
+          0.765
+        ],
+        "fibonacci_80_candles": {
+          "0.236": 0.76199808,
+          "0.382": 0.76014096,
+          "0.5": 0.75864,
+          "0.618": 0.75713904,
+          "0.786": 0.75500208
+        },
+        "candlestick_patterns": [
+          {
+            "name": "ستاره شامگاهی",
+            "direction": "SELL"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "ستاره شامگاهی",
+            "direction": "SELL"
+          }
+        ],
+        "outcomes": {
+          "900": 0.125461,
+          "3600": 0.338083,
+          "14400": 0.0,
+          "86400": 0.192813
+        },
+        "outcome_times": {
+          "900": 1798625700,
+          "3600": 1798628400,
+          "14400": 1798639200,
+          "86400": 1798711200
+        },
+        "missed_horizons": []
+      },
+      {
+        "symbol": "xaut-usdt",
+        "candle_time": 1798624800,
+        "timestamp": 1798625196,
+        "entry": 3570.0,
+        "volume_ratio": 0.38392,
+        "buy_pressure": 1.7565,
+        "sell_pressure": 98.2435,
+        "rsi_14": 39.3728,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [
+          3598.75
+        ],
+        "fibonacci_80_candles": {
+          "0.236": 3589.324,
+          "0.382": 3583.338,
+          "0.5": 3578.5,
+          "0.618": 3573.662,
+          "0.786": 3566.774
+        },
+        "candlestick_patterns": [],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "کاهش عمق اصلاح نزدیک حمایت",
+            "direction": "SELL"
+          }
+        ],
+        "outcomes": {
+          "900": -0.232493,
+          "3600": -0.204482,
+          "14400": 0.403361,
+          "86400": -0.081232
+        },
+        "outcome_times": {
+          "900": 1798625700,
+          "3600": 1798628400,
+          "14400": 1798639200,
+          "86400": 1798711200
+        },
+        "missed_horizons": []
+      },
+      {
+        "symbol": "near-usdt",
+        "candle_time": 1798624800,
+        "timestamp": 1798625202,
+        "entry": 2.363,
+        "volume_ratio": 1.28952,
+        "buy_pressure": 26.8405,
+        "sell_pressure": 73.1595,
+        "rsi_14": 38.5417,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 2.360812,
+          "0.382": 2.334094,
+          "0.5": 2.3125,
+          "0.618": 2.290906,
+          "0.786": 2.260162
+        },
+        "candlestick_patterns": [],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "شکست حمایت",
+            "direction": "SELL"
+          }
+        ],
+        "outcomes": {
+          "900": 0.0,
+          "3600": 2.79306,
+          "14400": 4.528142,
+          "86400": 11.59543
+        },
+        "outcome_times": {
+          "900": 1798625700,
+          "3600": 1798628400,
+          "14400": 1798639200,
+          "86400": 1798711200
+        },
+        "missed_horizons": []
+      },
+      {
+        "symbol": "doge-usdt",
+        "candle_time": 1798624800,
+        "timestamp": 1798625200,
+        "entry": 0.0468608,
+        "volume_ratio": 0.29003,
+        "buy_pressure": 16.6011,
+        "sell_pressure": 83.3989,
+        "rsi_14": 23.6142,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [
+          0.04700000000000001
+        ],
+        "fibonacci_80_candles": {
+          "0.236": 0.0469773836,
+          "0.382": 0.0467927082,
+          "0.5": 0.04664345,
+          "0.618": 0.0464941918,
+          "0.786": 0.0462816886
+        },
+        "candlestick_patterns": [],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "کاهش عمق اصلاح نزدیک حمایت",
+            "direction": "SELL"
+          }
+        ],
+        "outcomes": {
+          "900": 0.302172,
+          "3600": 0.461153,
+          "14400": 0.264613,
+          "86400": 2.047767
+        },
+        "outcome_times": {
+          "900": 1798625700,
+          "3600": 1798628400,
+          "14400": 1798639200,
+          "86400": 1798711200
+        },
+        "missed_horizons": []
+      },
+      {
+        "symbol": "strk-usdt",
+        "candle_time": 1798624800,
+        "timestamp": 1798625211,
+        "entry": 0.06423,
+        "volume_ratio": 1.03806,
+        "buy_pressure": 12.9559,
+        "sell_pressure": 87.0441,
+        "rsi_14": 49.0909,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [
+          0.0655,
+          0.06558
+        ],
+        "fibonacci_80_candles": {
+          "0.236": 0.06465252,
+          "0.382": 0.06407874,
+          "0.5": 0.063615,
+          "0.618": 0.06315126,
+          "0.786": 0.06249102
+        },
+        "candlestick_patterns": [],
+        "patterns": [
+          {
+            "name": "سقف سه‌قلو",
+            "direction": "SELL"
+          },
+          {
+            "name": "کف سه‌قلو",
+            "direction": "BUY"
+          }
+        ],
+        "outcomes": {
+          "900": 0.124552,
+          "3600": 3.362915,
+          "14400": 11.069594,
+          "86400": 21.672116
+        },
+        "outcome_times": {
+          "900": 1798625700,
+          "3600": 1798628400,
+          "14400": 1798639200,
+          "86400": 1798711200
+        },
+        "missed_horizons": []
+      },
+      {
+        "symbol": "trx-usdt",
+        "candle_time": 1798624800,
+        "timestamp": 1798625207,
+        "entry": 0.28727,
+        "volume_ratio": 1.56787,
+        "buy_pressure": 45.999,
+        "sell_pressure": 54.001,
+        "rsi_14": 41.1622,
+        "ichimoku_event": null,
+        "supports": [
+          0.28672
+        ],
+        "resistances": [
+          0.28806999999999994,
+          0.288755
+        ],
+        "fibonacci_80_candles": {
+          "0.236": 0.28847576,
+          "0.382": 0.28784212,
+          "0.5": 0.28733,
+          "0.618": 0.28681788,
+          "0.786": 0.28608876
+        },
+        "candlestick_patterns": [
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "چکش",
+            "direction": "BUY"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "چکش",
+            "direction": "BUY"
+          }
+        ],
+        "outcomes": {
+          "900": 0.208863,
+          "3600": 0.275003,
+          "14400": 0.226268,
+          "86400": 0.06614
+        },
+        "outcome_times": {
+          "900": 1798625700,
+          "3600": 1798628400,
+          "14400": 1798639200,
+          "86400": 1798711200
+        },
+        "missed_horizons": []
+      },
+      {
+        "symbol": "bnb-usdt",
+        "candle_time": 1798624800,
+        "timestamp": 1798625213,
+        "entry": 460.1712,
+        "volume_ratio": 0.00555,
+        "buy_pressure": 35.8205,
+        "sell_pressure": 64.1795,
+        "rsi_14": 41.1905,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 462.3417668,
+          "0.382": 460.6972666,
+          "0.5": 459.36815,
+          "0.618": 458.0390334,
+          "0.786": 456.1467318
+        },
+        "candlestick_patterns": [
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "کاهش عمق اصلاح نزدیک حمایت",
+            "direction": "SELL"
+          }
+        ],
+        "outcomes": {
+          "900": 0.185648,
+          "3600": 0.347957,
+          "14400": 0.209074,
+          "86400": 3.010771
+        },
+        "outcome_times": {
+          "900": 1798625700,
+          "3600": 1798628400,
+          "14400": 1798639200,
+          "86400": 1798711200
+        },
+        "missed_horizons": []
+      },
+      {
+        "symbol": "ada-usdt",
+        "candle_time": 1798624800,
+        "timestamp": 1798625221,
+        "entry": 0.1243,
+        "volume_ratio": 0.41136,
+        "buy_pressure": 98.1561,
+        "sell_pressure": 1.8439,
+        "rsi_14": 41.1765,
+        "ichimoku_event": "touch",
+        "supports": [],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 0.1244392,
+          "0.382": 0.1240304,
+          "0.5": 0.1237,
+          "0.618": 0.1233696,
+          "0.786": 0.1228992
+        },
+        "candlestick_patterns": [],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {
+          "900": 0.321802,
+          "3600": 1.126307,
+          "14400": 0.804505,
+          "86400": 3.620274
+        },
+        "outcome_times": {
+          "900": 1798625700,
+          "3600": 1798628400,
+          "14400": 1798639200,
+          "86400": 1798711200
+        },
+        "missed_horizons": []
+      },
+      {
+        "symbol": "pump-usdt",
+        "candle_time": 1798624800,
+        "timestamp": 1798625217,
+        "entry": 0.003454,
+        "volume_ratio": 0.24729,
+        "buy_pressure": 88.9372,
+        "sell_pressure": 11.0628,
+        "rsi_14": 44.0559,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [
+          0.003465
+        ],
+        "fibonacci_80_candles": {
+          "0.236": 0.003483464,
+          "0.382": 0.003457768,
+          "0.5": 0.003437,
+          "0.618": 0.003416232,
+          "0.786": 0.003386664
+        },
+        "candlestick_patterns": [],
+        "patterns": [
+          {
+            "name": "کف سه‌قلو",
+            "direction": "BUY"
+          },
+          {
+            "name": "مثلث نزولی",
+            "direction": "SELL"
+          }
+        ],
+        "outcomes": {
+          "900": -0.405327,
+          "3600": 1.360741,
+          "14400": 2.374059,
+          "86400": 4.082224
+        },
+        "outcome_times": {
+          "900": 1798625700,
+          "3600": 1798628400,
+          "14400": 1798639200,
+          "86400": 1798711200
+        },
+        "missed_horizons": []
+      },
+      {
+        "symbol": "uni-usdt",
+        "candle_time": 1798624800,
+        "timestamp": 1798625224,
+        "entry": 4.646,
+        "volume_ratio": 0.0,
+        "buy_pressure": 25.1825,
+        "sell_pressure": 74.8175,
+        "rsi_14": 45.7831,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 4.62478,
+          "0.382": 4.60361,
+          "0.5": 4.5865,
+          "0.618": 4.56939,
+          "0.786": 4.54503
+        },
+        "candlestick_patterns": [
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {
+          "900": 0.258287,
+          "3600": -0.301334,
+          "14400": 1.16229,
+          "86400": 6.650882
+        },
+        "outcome_times": {
+          "900": 1798625700,
+          "3600": 1798628400,
+          "14400": 1798639200,
+          "86400": 1798711200
+        },
+        "missed_horizons": []
+      },
+      {
+        "symbol": "gram-usdt",
+        "candle_time": 1798624800,
+        "timestamp": 1798625205,
+        "entry": 0.694,
+        "volume_ratio": 0.64849,
+        "buy_pressure": 53.4772,
+        "sell_pressure": 46.5228,
+        "rsi_14": 55.1724,
+        "ichimoku_event": null,
+        "supports": [
+          0.692,
+          0.68
+        ],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 0.69174,
+          "0.382": 0.68663,
+          "0.5": 0.6825,
+          "0.618": 0.67837,
+          "0.786": 0.67249
+        },
+        "candlestick_patterns": [],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {
+          "900": 0.288184,
+          "3600": 0.576369,
+          "14400": 0.144092,
+          "86400": 1.29683
+        },
+        "outcome_times": {
+          "900": 1798625700,
+          "3600": 1798628400,
+          "14400": 1798639200,
+          "86400": 1798711200
+        },
+        "missed_horizons": []
+      },
+      {
+        "symbol": "paxg-usdt",
+        "candle_time": 1798624800,
+        "timestamp": 1798625226,
+        "entry": 3546.0,
+        "volume_ratio": 7.30085,
+        "buy_pressure": 53.8199,
+        "sell_pressure": 46.1801,
+        "rsi_14": 40.0,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 3564.74,
+          "0.382": 3559.63,
+          "0.5": 3555.5,
+          "0.618": 3551.37,
+          "0.786": 3545.49
+        },
+        "candlestick_patterns": [],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {
+          "900": -0.197406,
+          "3600": -0.169205,
+          "14400": -0.084602,
+          "86400": 0.169205
+        },
+        "outcome_times": {
+          "900": 1798625700,
+          "3600": 1798628400,
+          "14400": 1798639200,
+          "86400": 1798711200
+        },
+        "missed_horizons": []
+      },
+      {
+        "symbol": "bank-usdt",
+        "candle_time": 1798624800,
+        "timestamp": 1798625209,
+        "entry": 0.01621,
+        "volume_ratio": 0.51388,
+        "buy_pressure": 0.0,
+        "sell_pressure": 100.0,
+        "rsi_14": 33.3333,
+        "ichimoku_event": "overlap",
+        "supports": [],
+        "resistances": [
+          0.01751
+        ],
+        "fibonacci_80_candles": {
+          "0.236": 0.01782968,
+          "0.382": 0.01752016,
+          "0.5": 0.01727,
+          "0.618": 0.01701984,
+          "0.786": 0.01666368
+        },
+        "candlestick_patterns": [],
+        "patterns": [
+          {
+            "name": "کف سه‌قلو",
+            "direction": "BUY"
+          },
+          {
+            "name": "کنج صعودی",
+            "direction": "SELL"
+          }
+        ],
+        "outcomes": {
+          "900": -0.678593,
+          "3600": -3.084516,
+          "14400": 2.220851,
+          "86400": -4.626774
+        },
+        "outcome_times": {
+          "900": 1798625700,
+          "3600": 1798628400,
+          "14400": 1798639200,
+          "86400": 1798711200
+        },
+        "missed_horizons": []
+      },
+      {
+        "symbol": "link-usdt",
+        "candle_time": 1798624800,
+        "timestamp": 1798625232,
+        "entry": 7.528,
+        "volume_ratio": 0.0,
+        "buy_pressure": 77.409,
+        "sell_pressure": 22.591,
+        "rsi_14": 51.3889,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 7.534044,
+          "0.382": 7.494478,
+          "0.5": 7.4625,
+          "0.618": 7.430522,
+          "0.786": 7.384994
+        },
+        "candlestick_patterns": [
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {
+          "900": 0.0,
+          "3600": 1.182253,
+          "14400": 0.119554,
+          "86400": 2.284803
+        },
+        "outcome_times": {
+          "900": 1798625700,
+          "3600": 1798628400,
+          "14400": 1798639200,
+          "86400": 1798711200
+        },
+        "missed_horizons": []
+      },
+      {
+        "symbol": "1m_pepe-usdt",
+        "candle_time": 1798624800,
+        "timestamp": 1798625230,
+        "entry": 3.8391,
+        "volume_ratio": 1.45912,
+        "buy_pressure": 80.7975,
+        "sell_pressure": 19.2025,
+        "rsi_14": 47.323,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 3.8243688,
+          "0.382": 3.8106156,
+          "0.5": 3.7995,
+          "0.618": 3.7883844,
+          "0.786": 3.7725588
+        },
+        "candlestick_patterns": [],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {
+          "900": -0.010419,
+          "3600": 0.17452,
+          "14400": 0.656404,
+          "86400": 0.836133
+        },
+        "outcome_times": {
+          "900": 1798625700,
+          "3600": 1798628400,
+          "14400": 1798639200,
+          "86400": 1798711200
+        },
+        "missed_horizons": []
+      },
+      {
+        "symbol": "aave-usdt",
+        "candle_time": 1798622100,
+        "timestamp": 1798622432,
+        "entry": 93.1,
+        "volume_ratio": 0.73643,
+        "buy_pressure": 1.9373,
+        "sell_pressure": 98.0627,
+        "rsi_14": 69.1011,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 92.57444,
+          "0.382": 92.03278,
+          "0.5": 91.595,
+          "0.618": 91.15722,
+          "0.786": 90.53394
+        },
+        "candlestick_patterns": [
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "ستاره ثاقب",
+            "direction": "SELL"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "ستاره ثاقب",
+            "direction": "SELL"
+          }
+        ],
+        "outcomes": {
+          "900": 0.0,
+          "3600": -0.075188,
+          "14400": 0.870032,
+          "86400": 4.178303
+        },
+        "outcome_times": {
+          "900": 1798623000,
+          "3600": 1798625700,
+          "14400": 1798636500,
+          "86400": 1798708500
+        },
+        "missed_horizons": []
+      },
+      {
+        "symbol": "aave-usdt",
+        "candle_time": 1798624800,
+        "timestamp": 1798625234,
+        "entry": 93.27,
+        "volume_ratio": 0.27445,
+        "buy_pressure": 0.0,
+        "sell_pressure": 100.0,
+        "rsi_14": 42.1875,
+        "ichimoku_event": null,
+        "supports": [],
+        "resistances": [],
+        "fibonacci_80_candles": {
+          "0.236": 92.57444,
+          "0.382": 92.03278,
+          "0.5": 91.595,
+          "0.618": 91.15722,
+          "0.786": 90.53394
+        },
+        "candlestick_patterns": [
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "patterns": [
+          {
+            "name": "مستطیل یا کانال افقی",
+            "direction": "NEUTRAL"
+          },
+          {
+            "name": "دوجی",
+            "direction": "NEUTRAL"
+          }
+        ],
+        "outcomes": {
+          "900": -0.257317,
+          "3600": 0.461027,
+          "14400": 2.390908,
+          "86400": 3.559558
+        },
+        "outcome_times": {
+          "900": 1798625700,
+          "3600": 1798628400,
+          "14400": 1798639200,
+          "86400": 1798711200
+        },
+        "missed_horizons": []
       }
     ],
     "last_candle": {
-      "xpl-usdt": 1798708800,
-      "not-usdt": 1798708800,
-      "dexe-usdt": 1798708800,
-      "btc-usdt": 1798708800,
-      "dogs-usdt": 1798708800,
-      "ena-usdt": 1798708800,
-      "zec-usdt": 1798708800,
-      "eth-usdt": 1798708800,
+      "xpl-usdt": 1798711800,
+      "not-usdt": 1798711800,
+      "dexe-usdt": 1798711800,
+      "btc-usdt": 1798711800,
+      "dogs-usdt": 1798711800,
+      "ena-usdt": 1798711800,
+      "zec-usdt": 1798711800,
+      "eth-usdt": 1798711800,
       "home-usdt": 1798708800,
-      "sol-usdt": 1798708800,
-      "xrp-usdt": 1798708800,
-      "xaut-usdt": 1798708800,
-      "doge-usdt": 1798708800,
-      "pump-usdt": 1798708800,
-      "gram-usdt": 1798708800,
-      "trx-usdt": 1798708800,
-      "near-usdt": 1798708800,
-      "ada-usdt": 1798708800,
-      "bnb-usdt": 1798708800,
+      "sol-usdt": 1798711800,
+      "xrp-usdt": 1798711800,
+      "xaut-usdt": 1798711800,
+      "doge-usdt": 1798711800,
+      "pump-usdt": 1798711800,
+      "gram-usdt": 1798711800,
+      "trx-usdt": 1798711800,
+      "near-usdt": 1798711800,
+      "ada-usdt": 1798711800,
+      "bnb-usdt": 1798711800,
       "1k_shib-usdt": 1798706100,
-      "link-usdt": 1798708800,
+      "link-usdt": 1798711800,
       "zil-usdt": 1798646700,
-      "uni-usdt": 1798708800,
-      "banana-usdt": 1798708800,
+      "uni-usdt": 1798711800,
+      "banana-usdt": 1798711800,
       "s-usdt": 1798550400,
       "cati-usdt": 1798543800,
       "dai-usdt": 1798672800,
-      "paxg-usdt": 1798708800,
+      "paxg-usdt": 1798711800,
       "hype-usdt": 1798709100,
       "ltc-usdt": 1798631700,
-      "x-usdt": 1798653600,
-      "bank-usdt": 1798708800,
-      "strk-usdt": 1798708800,
-      "1m_pepe-usdt": 1798709100,
-      "blur-usdt": 1798708800,
+      "x-usdt": 1798711800,
+      "bank-usdt": 1798711800,
+      "strk-usdt": 1798711800,
+      "1m_pepe-usdt": 1798711800,
+      "blur-usdt": 1798711800,
       "jst-usdt": 1798641000,
       "magic-usdt": 1798692600,
       "turbo-usdt": 1798553400,
@@ -87404,12 +88943,12 @@
       "fil-usdt": 1798622100,
       "cetus-usdt": 1798680600,
       "bico-usdt": 1798608900,
-      "aave-usdt": 1798706100,
+      "aave-usdt": 1798711800,
       "zama-usdt": 1798676700,
       "usdc-usdt": 1798652100,
-      "red-usdt": 1798708800,
+      "red-usdt": 1798711800,
       "dash-usdt": 1798698600,
-      "enj-usdt": 1798708800
+      "enj-usdt": 1798711800
     }
   },
   "NEWS_BTC_9d776b758aace3a1": true,
@@ -87477,7 +89016,7 @@
   "NEWS_BTC_c76ccf8b762ba002": true,
   "NEWS_NEAR_524dda27aa49f8b4": true,
   "red-usdt_ICHIMOKU_TOUCH": false,
-  "red-usdt_SUSVOL": 1798706398.277612,
+  "red-usdt_SUSVOL": 1798712225.2666824,
   "zama-usdt_ICHIMOKU_TOUCH": false,
   "NEWS_BTC_6da0dcb72d12c5d0": true,
   "usdc-usdt_SUSVOL": 1798632272.7949328,
@@ -87509,82 +89048,82 @@
   "NEWS_BTC_7c8af7ab5a8df7e1": true,
   "NEWS_BTC_f1e53edfb6347b38": true,
   "NEWS_DASH_f1e53edfb6347b38": true,
-  "xpl-usdt_MARKET_CONTEXT_CAUTION": 1798709330.9049342,
+  "xpl-usdt_MARKET_CONTEXT_CAUTION": 1798712152.6665792,
   "NEWS_XPL_0ade595d38b0eb9f": true,
   "NEWS_XPL_052ca0e6e45b0d49": true,
-  "not-usdt_MARKET_CONTEXT_CAUTION": 1798709334.2975671,
+  "not-usdt_MARKET_CONTEXT_CAUTION": 1798712155.702343,
   "NEWS_NOT_0ade595d38b0eb9f": true,
   "NEWS_NOT_052ca0e6e45b0d49": true,
-  "dexe-usdt_MARKET_CONTEXT_CAUTION": 1798709336.9230072,
+  "dexe-usdt_MARKET_CONTEXT_CAUTION": 1798712158.5440614,
   "NEWS_DEXE_0ade595d38b0eb9f": true,
   "NEWS_DEXE_052ca0e6e45b0d49": true,
-  "btc-usdt_MARKET_CONTEXT_CAUTION": 1798709339.5530174,
+  "btc-usdt_MARKET_CONTEXT_CAUTION": 1798712161.4453068,
   "NEWS_BTC_0ade595d38b0eb9f": true,
   "NEWS_BTC_052ca0e6e45b0d49": true,
-  "dogs-usdt_MARKET_CONTEXT_CAUTION": 1798709342.0934439,
+  "dogs-usdt_MARKET_CONTEXT_CAUTION": 1798712164.2539027,
   "NEWS_DOGS_0ade595d38b0eb9f": true,
   "NEWS_DOGS_052ca0e6e45b0d49": true,
-  "ena-usdt_MARKET_CONTEXT_CAUTION": 1798709345.3041363,
+  "ena-usdt_MARKET_CONTEXT_CAUTION": 1798712167.5528722,
   "NEWS_ENA_0ade595d38b0eb9f": true,
   "NEWS_ENA_052ca0e6e45b0d49": true,
-  "blur-usdt_MARKET_CONTEXT_CAUTION": 1798709347.9183478,
+  "blur-usdt_MARKET_CONTEXT_CAUTION": 1798712170.3975732,
   "NEWS_BLUR_0ade595d38b0eb9f": true,
   "NEWS_BLUR_052ca0e6e45b0d49": true,
-  "zec-usdt_MARKET_CONTEXT_CAUTION": 1798709350.6281705,
+  "zec-usdt_MARKET_CONTEXT_CAUTION": 1798712173.3429801,
   "NEWS_ZEC_0ade595d38b0eb9f": true,
   "NEWS_ZEC_052ca0e6e45b0d49": true,
-  "eth-usdt_MARKET_CONTEXT_CAUTION": 1798709353.2664776,
+  "eth-usdt_MARKET_CONTEXT_CAUTION": 1798712176.165333,
   "NEWS_ETH_0ade595d38b0eb9f": true,
   "NEWS_ETH_052ca0e6e45b0d49": true,
-  "sol-usdt_MARKET_CONTEXT_CAUTION": 1798709355.9679618,
+  "sol-usdt_MARKET_CONTEXT_CAUTION": 1798712179.4800103,
   "NEWS_SOL_0ade595d38b0eb9f": true,
   "NEWS_SOL_052ca0e6e45b0d49": true,
-  "xrp-usdt_MARKET_CONTEXT_CAUTION": 1798709358.7557013,
+  "xrp-usdt_MARKET_CONTEXT_CAUTION": 1798712182.304453,
   "NEWS_XRP_0ade595d38b0eb9f": true,
   "NEWS_XRP_052ca0e6e45b0d49": true,
-  "xaut-usdt_MARKET_CONTEXT_CAUTION": 1798709361.6285727,
+  "xaut-usdt_MARKET_CONTEXT_CAUTION": 1798712185.137715,
   "NEWS_XAUT_0ade595d38b0eb9f": true,
   "NEWS_XAUT_052ca0e6e45b0d49": true,
-  "banana-usdt_MARKET_CONTEXT_CAUTION": 1798709364.339491,
+  "banana-usdt_MARKET_CONTEXT_CAUTION": 1798712190.9758837,
   "NEWS_BANANA_0ade595d38b0eb9f": true,
   "NEWS_BANANA_052ca0e6e45b0d49": true,
-  "near-usdt_MARKET_CONTEXT_CAUTION": 1798709366.9380426,
+  "near-usdt_MARKET_CONTEXT_CAUTION": 1798712188.0181463,
   "NEWS_NEAR_0ade595d38b0eb9f": true,
   "NEWS_NEAR_052ca0e6e45b0d49": true,
-  "enj-usdt_MARKET_CONTEXT_CAUTION": 1798709370.2810423,
+  "enj-usdt_MARKET_CONTEXT_CAUTION": 1798712193.9665976,
   "NEWS_ENJ_0ade595d38b0eb9f": true,
   "NEWS_ENJ_052ca0e6e45b0d49": true,
-  "doge-usdt_MARKET_CONTEXT_CAUTION": 1798709373.188382,
+  "doge-usdt_MARKET_CONTEXT_CAUTION": 1798712196.7211611,
   "NEWS_DOGE_0ade595d38b0eb9f": true,
   "NEWS_DOGE_052ca0e6e45b0d49": true,
-  "strk-usdt_MARKET_CONTEXT_CAUTION": 1798709375.8705914,
+  "strk-usdt_MARKET_CONTEXT_CAUTION": 1798712199.618256,
   "NEWS_STRK_0ade595d38b0eb9f": true,
   "NEWS_STRK_052ca0e6e45b0d49": true,
-  "trx-usdt_MARKET_CONTEXT_CAUTION": 1798709378.5523663,
+  "trx-usdt_MARKET_CONTEXT_CAUTION": 1798712202.418423,
   "NEWS_TRX_0ade595d38b0eb9f": true,
   "NEWS_TRX_052ca0e6e45b0d49": true,
-  "bnb-usdt_MARKET_CONTEXT_CAUTION": 1798709381.573711,
+  "bnb-usdt_MARKET_CONTEXT_CAUTION": 1798712205.220088,
   "NEWS_BNB_0ade595d38b0eb9f": true,
   "NEWS_BNB_052ca0e6e45b0d49": true,
-  "ada-usdt_MARKET_CONTEXT_CAUTION": 1798709384.19195,
+  "ada-usdt_MARKET_CONTEXT_CAUTION": 1798712208.034122,
   "NEWS_ADA_0ade595d38b0eb9f": true,
   "NEWS_ADA_052ca0e6e45b0d49": true,
-  "red-usdt_MARKET_CONTEXT_CAUTION": 1798709387.5471215,
+  "red-usdt_MARKET_CONTEXT_CAUTION": 1798712225.2666824,
   "NEWS_RED_0ade595d38b0eb9f": true,
   "NEWS_RED_052ca0e6e45b0d49": true,
-  "pump-usdt_MARKET_CONTEXT_CAUTION": 1798709390.3768654,
+  "pump-usdt_MARKET_CONTEXT_CAUTION": 1798712210.9640975,
   "NEWS_PUMP_0ade595d38b0eb9f": true,
   "NEWS_PUMP_052ca0e6e45b0d49": true,
-  "uni-usdt_MARKET_CONTEXT_CAUTION": 1798709393.6199841,
+  "uni-usdt_MARKET_CONTEXT_CAUTION": 1798712213.7928588,
   "NEWS_UNI_0ade595d38b0eb9f": true,
   "NEWS_UNI_052ca0e6e45b0d49": true,
-  "bank-usdt_MARKET_CONTEXT_CAUTION": 1798709396.2607367,
+  "bank-usdt_MARKET_CONTEXT_CAUTION": 1798712222.3314538,
   "NEWS_BANK_0ade595d38b0eb9f": true,
   "NEWS_BANK_052ca0e6e45b0d49": true,
-  "paxg-usdt_MARKET_CONTEXT_CAUTION": 1798709398.8948033,
+  "paxg-usdt_MARKET_CONTEXT_CAUTION": 1798712219.4923627,
   "NEWS_PAXG_0ade595d38b0eb9f": true,
   "NEWS_PAXG_052ca0e6e45b0d49": true,
-  "link-usdt_MARKET_CONTEXT_CAUTION": 1798709404.242079,
+  "link-usdt_MARKET_CONTEXT_CAUTION": 1798712228.3808367,
   "NEWS_LINK_0ade595d38b0eb9f": true,
   "NEWS_LINK_052ca0e6e45b0d49": true,
   "home-usdt_MARKET_CONTEXT_CAUTION": 1798709407.3845563,
@@ -87593,14 +89132,14 @@
   "hype-usdt_MARKET_CONTEXT_CAUTION": 1798709410.0385606,
   "NEWS_HYPE_0ade595d38b0eb9f": true,
   "NEWS_HYPE_052ca0e6e45b0d49": true,
-  "1m_pepe-usdt_MARKET_CONTEXT_CAUTION": 1798709412.7256386,
+  "1m_pepe-usdt_MARKET_CONTEXT_CAUTION": 1798712231.4244332,
   "NEWS_1M_PEPE_0ade595d38b0eb9f": true,
   "NEWS_1M_PEPE_052ca0e6e45b0d49": true,
   "NEWS_SOL_ac4ad38835e73569": true,
   "NEWS_SOL_cc49df90e43fafa3": true,
   "NEWS_NEAR_ac4ad38835e73569": true,
   "NEWS_NEAR_676ec3ff518e7fe4": true,
-  "gram-usdt_MARKET_CONTEXT_CAUTION": 1798709401.611094,
+  "gram-usdt_MARKET_CONTEXT_CAUTION": 1798712216.68714,
   "NEWS_GRAM_0ade595d38b0eb9f": true,
   "NEWS_GRAM_052ca0e6e45b0d49": true,
   "NEWS_1M_PEPE_ac4ad38835e73569": true,
@@ -87664,5 +89203,67 @@
   "NEWS_HYPE_4ef3efa3a2d173d8": true,
   "NEWS_HYPE_ac4ad38835e73569": true,
   "NEWS_1M_PEPE_4ef3efa3a2d173d8": true,
-  "NEWS_1M_PEPE_676ec3ff518e7fe4": true
+  "NEWS_1M_PEPE_676ec3ff518e7fe4": true,
+  "x-usdt_MARKET_CONTEXT_CAUTION": 1798712149.3676248,
+  "NEWS_X_0ade595d38b0eb9f": true,
+  "NEWS_X_052ca0e6e45b0d49": true,
+  "NEWS_XPL_cc49df90e43fafa3": true,
+  "NEWS_XPL_676ec3ff518e7fe4": true,
+  "NEWS_NOT_cc49df90e43fafa3": true,
+  "NEWS_NOT_676ec3ff518e7fe4": true,
+  "NEWS_DEXE_cc49df90e43fafa3": true,
+  "NEWS_DEXE_676ec3ff518e7fe4": true,
+  "NEWS_BTC_7d4177fbf66b87eb": true,
+  "NEWS_BTC_50fb61acb8b10a91": true,
+  "NEWS_DOGS_cc49df90e43fafa3": true,
+  "NEWS_DOGS_676ec3ff518e7fe4": true,
+  "NEWS_ENA_cc49df90e43fafa3": true,
+  "NEWS_ENA_676ec3ff518e7fe4": true,
+  "NEWS_BLUR_cc49df90e43fafa3": true,
+  "NEWS_BLUR_676ec3ff518e7fe4": true,
+  "NEWS_ZEC_cc49df90e43fafa3": true,
+  "NEWS_ZEC_676ec3ff518e7fe4": true,
+  "NEWS_ETH_cc49df90e43fafa3": true,
+  "NEWS_ETH_676ec3ff518e7fe4": true,
+  "NEWS_SOL_7d4177fbf66b87eb": true,
+  "NEWS_SOL_50fb61acb8b10a91": true,
+  "NEWS_XRP_cc49df90e43fafa3": true,
+  "NEWS_XRP_676ec3ff518e7fe4": true,
+  "NEWS_XAUT_cc49df90e43fafa3": true,
+  "NEWS_XAUT_676ec3ff518e7fe4": true,
+  "NEWS_NEAR_7d4177fbf66b87eb": true,
+  "NEWS_NEAR_8fe1db211cc5dbef": true,
+  "NEWS_BANANA_cc49df90e43fafa3": true,
+  "NEWS_BANANA_676ec3ff518e7fe4": true,
+  "NEWS_ENJ_cc49df90e43fafa3": true,
+  "NEWS_ENJ_676ec3ff518e7fe4": true,
+  "NEWS_DOGE_cc49df90e43fafa3": true,
+  "NEWS_DOGE_676ec3ff518e7fe4": true,
+  "NEWS_STRK_cc49df90e43fafa3": true,
+  "NEWS_STRK_676ec3ff518e7fe4": true,
+  "NEWS_TRX_cc49df90e43fafa3": true,
+  "NEWS_TRX_676ec3ff518e7fe4": true,
+  "NEWS_BNB_cc49df90e43fafa3": true,
+  "NEWS_BNB_676ec3ff518e7fe4": true,
+  "NEWS_ADA_cc49df90e43fafa3": true,
+  "NEWS_ADA_676ec3ff518e7fe4": true,
+  "NEWS_PUMP_cc49df90e43fafa3": true,
+  "NEWS_PUMP_676ec3ff518e7fe4": true,
+  "NEWS_UNI_cc49df90e43fafa3": true,
+  "NEWS_UNI_676ec3ff518e7fe4": true,
+  "NEWS_GRAM_cc49df90e43fafa3": true,
+  "NEWS_GRAM_676ec3ff518e7fe4": true,
+  "NEWS_PAXG_cc49df90e43fafa3": true,
+  "NEWS_PAXG_676ec3ff518e7fe4": true,
+  "NEWS_BANK_cc49df90e43fafa3": true,
+  "NEWS_BANK_676ec3ff518e7fe4": true,
+  "NEWS_RED_cc49df90e43fafa3": true,
+  "NEWS_RED_676ec3ff518e7fe4": true,
+  "NEWS_LINK_cc49df90e43fafa3": true,
+  "NEWS_LINK_676ec3ff518e7fe4": true,
+  "NEWS_1M_PEPE_7d4177fbf66b87eb": true,
+  "NEWS_1M_PEPE_50fb61acb8b10a91": true,
+  "aave-usdt_MARKET_CONTEXT_CAUTION": 1798712234.3055258,
+  "NEWS_AAVE_0ade595d38b0eb9f": true,
+  "NEWS_AAVE_052ca0e6e45b0d49": true
 }
