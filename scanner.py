@@ -1381,30 +1381,44 @@ def calculate_targets_and_stop(candles, price, direction, swing_price):
 # ==========================================
 
 
-def detect_edge_reversal(candles, tolerance_pct=0.65):
-    """برگشت نزدیک حمایت/مقاومت؛ با کندل بسته‌شده و سطوح پیوت تأییدشده."""
-    if len(candles) < 20:
+def detect_edge_reversal(candles, tolerance_pct=0.80):
+    """تشخیص برگشت از لبه با فاصله کم، رد قیمت (wick) و کلوز تأییدی."""
+    if len(candles) < 25:
         return None
-    price = float(candles[-1]["close"])
     current, previous = candles[-1], candles[-2]
-    levels = get_levels(candles, price)
+    price = float(current["close"])
     if price <= 0:
         return None
+    levels = get_levels(candles, price)
+    candle_range = max(float(current["high"]) - float(current["low"]), 1e-12)
+    body = abs(float(current["close"]) - float(current["open"]))
+    lower_wick = min(float(current["open"]), float(current["close"])) - float(current["low"])
+    upper_wick = float(current["high"]) - max(float(current["open"]), float(current["close"]))
+    bullish_rejection = (
+        current["close"] > current["open"]
+        and current["close"] > previous["close"]
+        and lower_wick >= max(body * 0.65, candle_range * 0.18)
+        and (current["close"] - current["low"]) / candle_range >= 0.60
+    )
+    bearish_rejection = (
+        current["close"] < current["open"]
+        and current["close"] < previous["close"]
+        and upper_wick >= max(body * 0.65, candle_range * 0.18)
+        and (current["high"] - current["close"]) / candle_range >= 0.60
+    )
 
     if levels["supports"]:
         support = levels["supports"][0]
         distance = abs(percent_change(support, price))
-        if (distance <= tolerance_pct and current["close"] > current["open"]
-                and current["close"] > previous["close"]):
+        if distance <= tolerance_pct and bullish_rejection:
             return {"direction": "BUY", "level": support, "distance_pct": distance,
-                    "name": "برگشت از حمایت"}
+                    "name": "رد قیمت و برگشت از حمایت"}
     if levels["resistances"]:
         resistance = levels["resistances"][0]
         distance = abs(percent_change(price, resistance))
-        if (distance <= tolerance_pct and current["close"] < current["open"]
-                and current["close"] < previous["close"]):
+        if distance <= tolerance_pct and bearish_rejection:
             return {"direction": "SELL", "level": resistance, "distance_pct": distance,
-                    "name": "برگشت از مقاومت"}
+                    "name": "رد قیمت و برگشت از مقاومت"}
     return None
 
 
@@ -1489,8 +1503,17 @@ def calculate_trade_decision(candles, pressure, ratio, patterns, ichimoku, pump,
         event = ichimoku.get("event")
         if event == "cross_up":
             score += 1.0
+            reasons.append("تقاطع صعودی تنکان/کیجون")
         elif event == "cross_down":
             score -= 1.0
+            reasons.append("تقاطع نزولی تنکان/کیجون")
+        else:
+            # هم‌جهتی تنکان و کیجون تأیید ضعیف روند است؛ تماس به‌تنهایی سیگنال نیست.
+            diff = float(ichimoku.get("tenkan", 0)) - float(ichimoku.get("kijun", 0))
+            if diff > 0:
+                score += 0.25
+            elif diff < 0:
+                score -= 0.25
 
     # پامپ/دامپ و پیش‌هشدارها فقط به امتیاز تصمیم اضافه می‌شوند.
     if pump:
@@ -1518,9 +1541,11 @@ def calculate_trade_decision(candles, pressure, ratio, patterns, ichimoku, pump,
         reasons.append("خبر مهم مرتبطی در فهرست خبرهای تازه پیدا نشد")
 
     # رأی نهایی بر اساس مجموع عوامل است؛ فشار کم‌نمونه به‌تنهایی قادر به صدور سیگنال نیست.
-    if score >= 2.25:
+    # آستانه متعادل‌تر؛ برای جلوگیری از سیگنال صرفاً حجمی/فشاری،
+    # تصمیم همچنان از مجموع چند عامل مستقل به دست می‌آید.
+    if score >= 1.90:
         decision = "BUY"
-    elif score <= -2.25:
+    elif score <= -1.90:
         decision = "SELL"
     else:
         decision = "WAIT"
