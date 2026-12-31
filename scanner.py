@@ -50,7 +50,7 @@ MIN_TARGET_DISTANCE_PERCENT = 0.6
 MIN_STOP_DISTANCE_PERCENT = 0.5
 MIN_REWARD_RISK = 1.5
 # حداقل نمونه برای نمایش فشار؛ ۲۰ معامله همچنان فقط نمونه کوتاه‌مدت است.
-MIN_VALID_TRADES = 20
+MIN_VALID_TRADES = 30
 # برای سیگنال‌های جهت‌دار، نمونه کوچک‌تر از ۳۰ معامله کافی نیست.
 MIN_SIGNAL_TRADES = 30
 MIN_SIGNAL_GAP = 1800
@@ -493,7 +493,12 @@ def get_relevant_news(market, news_items, state):
     state_updates = []
     for item in news_items:
         haystack = item["search_text"]
-        matched = bool(item.get("is_global")) or bool(ticker_pattern and ticker_pattern.search(haystack))
+        # خبرهای کلان عمومی فقط برای BTC/ETH نمایش داده می‌شوند؛
+        # برای استیبل‌کوین‌ها و آلت‌کوین‌های نامرتبط به‌عنوان خبر اختصاصی تکرار نمی‌شوند.
+        matched = bool(
+            (item.get("is_global") and symbol in ("BTC", "ETH"))
+            or (ticker_pattern and ticker_pattern.search(haystack))
+        )
         if not matched:
             for coin_name in names:
                 if re.search(r"(?<![a-z0-9])" + re.escape(coin_name.lower()) + r"(?![a-z0-9])", haystack):
@@ -744,6 +749,11 @@ def is_valid_pressure(p):
         return False
 
     if not 0 <= vals["sell_pressure"] <= 100:
+        return False
+
+    # نمونه‌های کمتر از ۳۰ معامله یا با برچسب اطمینان پایین
+    # فقط داده خام هستند و نباید در تأیید جهت یا نمودار غالب استفاده شوند.
+    if p.get("sample_confidence") == "low":
         return False
 
     if abs(vals["buy_pressure"] + vals["sell_pressure"] - 100) > 0.1:
@@ -2224,9 +2234,21 @@ def context_decision(context, candles_5m, pressure, ratio, relevant_news=None):
         else:
             reasons.append(f"{news_count} خبر مرتبط/کلان؛ جهت خبری خنثی یا نامشخص")
     score_gap = abs(buy_score-sell_score)
+    # سیگنال جهت‌دار باید با فشار معاملات معتبر و هم‌جهت تأیید شود.
+    buy_flow_confirmed = bool(
+        valid_flow and pressure["buy_pressure"] >= 58 and pressure["net"] > 0
+    )
+    sell_flow_confirmed = bool(
+        valid_flow and pressure["sell_pressure"] >= 58 and pressure["net"] < 0
+    )
     decision = "WAIT"
-    if max(buy_score, sell_score) >= 5.0 and score_gap >= 2.0 and valid_flow:
-        decision = "BUY" if buy_score > sell_score else "SELL"
+    if max(buy_score, sell_score) >= 5.0 and score_gap >= 2.0:
+        if buy_score > sell_score and buy_flow_confirmed:
+            decision = "BUY"
+        elif sell_score > buy_score and sell_flow_confirmed:
+            decision = "SELL"
+        else:
+            decision = "CAUTION"
     elif max(buy_score, sell_score) >= 3.0:
         decision = "CAUTION"
     # مقاومت نزدیک، بدون شکست حجمی و کندل قوی، اجازه BUY نمی‌دهد؛
@@ -2448,9 +2470,7 @@ def scan_market(market, state, news_items=None, open_positions=None):
     if integrated_patterns:
         message += "\n\n🧩 الگوهای مؤثر در ارزیابی چندتایم‌فریمی:\n" + "\n".join("• " + x for x in integrated_patterns[:8])
 
-    learned_lines = learning_pattern_summary(learning_data)
-    if learned_lines:
-        message += "\n\n📚 آمار یادگیری الگوها (نمونه‌های تکمیل‌شده، افق ۱ ساعت):\n" + "\n".join(learned_lines[:5])
+    # موتور یادگیری و ذخیره نمونه‌ها فعال می‌ماند؛ آمار تکراری آن در پیام هر ارز نمایش داده نمی‌شود.
 
     if send_telegram(message):
         for key, value in state_updates + news_state_updates:
