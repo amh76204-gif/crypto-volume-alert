@@ -5,6 +5,7 @@ import json
 import logging
 import requests
 import math
+import statistics
 import re
 import hashlib
 import xml.etree.ElementTree as ET
@@ -29,7 +30,7 @@ WATCHLIST = (
 )
 TOP_MARKETS = 30
 MAX_SPREAD_PCT = float(os.getenv("MAX_SPREAD_PCT", "1.0"))
-CANDLE_COUNT = 100
+CANDLE_COUNT = 310
 SCAN_DELAY = 1.2
 
 SWING_LEFT = 5
@@ -690,7 +691,7 @@ def trade_pressure(symbol):
             "low" if valid_count < 30 else
             "medium" if valid_count < 100 else "high"
         ),
-        "one_sided_sample": buy_val == 0 or sell_val == 0,
+        "one_sided_sample": min(buy_val / total, sell_val / total) * 100 <= 2.5,
     }
 
 
@@ -736,15 +737,29 @@ def is_valid_pressure(p):
 
 
 def volume_analysis(candles):
-    """نسبت حجم آخرین کندل بسته‌شده به میانه ۱۵ کندل قبلی؛ مقاوم‌تر به جهش‌های پرت."""
+    """نسبت حجم آخرین کندل به خط مبنای مقاوم؛ با کف تطبیقی برای جلوگیری از نسبت غیرواقعی."""
     if len(candles) < 16:
         return 0.0
 
     recent = float(candles[-1]["volume"])
     previous = [float(c["volume"]) for c in candles[-16:-1]]
-    baseline = sorted(previous)[len(previous) // 2]
+    reference_history = candles[:-16] or candles[:-1]
+    positive_history = [
+        float(c["volume"]) for c in reference_history
+        if math.isfinite(float(c["volume"])) and float(c["volume"]) > 0
+    ]
 
-    if not math.isfinite(recent) or not math.isfinite(baseline) or baseline <= 0:
+    if not math.isfinite(recent) or recent < 0 or not positive_history:
+        return 0.0
+
+    local_median = statistics.median(previous)
+    history_median = statistics.median(positive_history)
+    # کف تطبیقی: ۱۰٪ میانه حجم تاریخی؛ مانع کوچک‌شدن افراطی مخرج می‌شود
+    # و برخلاف یک عدد ثابت، با مقیاس حجم هر بازار سازگار می‌ماند.
+    baseline_floor = history_median * 0.10
+    baseline = max(local_median, baseline_floor)
+
+    if not math.isfinite(baseline) or baseline <= 0:
         return 0.0
 
     return max(0.0, recent / baseline)
@@ -861,6 +876,8 @@ def pressure_left_right_chart(pressure):
         status = "🟢 فشار خرید قوی"
     elif sell_p >= 70:
         status = "🔴 فشار فروش قوی"
+    elif math.isclose(buy_p, sell_p, rel_tol=0.0, abs_tol=0.05):
+        status = "⚖️ فشار خرید و فروش متعادل"
     elif buy_p > sell_p:
         status = "🟢 خریداران غالب"
     else:
