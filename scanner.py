@@ -1617,6 +1617,10 @@ def make_combined_message(
             "", "💸 جریان معاملات دریافتی از API",
             f"• ارزش خرید: {buy_display:,.0f} تتر",
             f"• ارزش فروش: {sell_display:,.0f} تتر",
+            (
+                "🟩" * max(0, min(20, round(pressure["buy_pressure"] / 5)))
+                + "🟥" * (20 - max(0, min(20, round(pressure["buy_pressure"] / 5))))
+            ),
             f"• خالص خرید/فروش: {abs(net_display):,.0f}{'-' if net_display < 0 else '+' if net_display > 0 else ''} تتر",
             f"• تعداد معاملات معتبر بررسی‌شده: {pressure['trade_count']}",
             "(نمونه معاملات برگشتی API؛ لزوماً نماینده کل بازار نیست.)",
