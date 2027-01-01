@@ -45,16 +45,20 @@ LEVEL_MERGE_PERCENT = 0.15
 PIVOT_ALERT_DISTANCE_PCT = 0.3  # هشدار وقتی قیمت حداکثر ۰.۳٪ با سطح فاصله دارد
 PIVOT_ALERT_GAP = 1800  # فاصله حداقل بین هشدارهای تکراری هر سمت (ثانیه)
 
-MIN_TARGET_DISTANCE_PERCENT = 0.6
-MIN_STOP_DISTANCE_PERCENT = 0.5
-MIN_REWARD_RISK = 1.5
+MIN_TARGET_DISTANCE_PERCENT = 0.8
+MIN_STOP_DISTANCE_PERCENT = 0.45
+MIN_REWARD_RISK = 1.8
 # حداقل نمونه برای نمایش فشار؛ ۲۰ معامله همچنان فقط نمونه کوتاه‌مدت است.
 MIN_VALID_TRADES = 20
-# برای سیگنال‌های جهت‌دار، نمونه کوچک‌تر از ۳۰ معامله کافی نیست.
-MIN_SIGNAL_TRADES = 30
-MIN_SIGNAL_GAP = 1800
-MIN_CANDLE_CHANGE = 0.10
-OPPOSITE_SIGNAL_WINDOW = 7200
+# برای سیگنال‌های جهت‌دار، نمونه کوچک‌تر از ۴۰ معامله کافی نیست.
+MIN_SIGNAL_TRADES = 40
+MIN_SIGNAL_GAP = 2400
+MIN_CANDLE_CHANGE = 0.12
+OPPOSITE_SIGNAL_WINDOW = 9000
+# آستانه سخت‌گیرانه‌تر برای کاهش سیگنال‌های ضعیف و ضرر
+SIGNAL_SCORE_THRESHOLD = 2.45
+MIN_FLOW_WEIGHT_FOR_SIGNAL = 0.55
+MIN_CONFLUENCE_FACTORS = 2
 
 PUMP_CANDLE_WINDOW = 5
 PUMP_MIN_GAIN_PCT = 5.0
@@ -108,21 +112,25 @@ def api_get(url, params=None, timeout=15):
         return None
 
 
-def send_telegram(message):
+def send_telegram(message, use_html=True):
     if not BOT_TOKEN or not CHAT_ID:
         logging.error("اطلاعات اتصال تلگرام تنظیم نشده است.")
         return False
 
     url = TELEGRAM_API + BOT_TOKEN + "/sendMessage"
 
+    payload = {
+        "chat_id": CHAT_ID,
+        "text": message,
+        "disable_web_page_preview": True,
+    }
+    if use_html:
+        payload["parse_mode"] = "HTML"
+
     try:
         r = session.post(
             url,
-            json={
-                "chat_id": CHAT_ID,
-                "text": message,
-                "disable_web_page_preview": True
-            },
+            json=payload,
             headers={"Content-Type": "application/json; charset=utf-8"},
             timeout=20
         )
@@ -132,6 +140,8 @@ def send_telegram(message):
 
         if not res.get("ok"):
             logging.error("خطای تلگرام: %s", res)
+            if use_html:
+                return send_telegram(message, use_html=False)
             return False
 
         return True
@@ -1605,25 +1615,59 @@ def calculate_trade_decision(candles, pressure, ratio, patterns, ichimoku, pump,
     else:
         reasons.append("خبر مهم مرتبطی در فهرست خبرهای تازه پیدا نشد")
 
-    # رأی نهایی بر اساس مجموع عوامل است؛ فشار کم‌نمونه به‌تنهایی قادر به صدور سیگنال نیست.
-    # آستانه متعادل‌تر؛ برای جلوگیری از سیگنال صرفاً حجمی/فشاری،
-    # تصمیم همچنان از مجموع چند عامل مستقل به دست می‌آید.
-    if score >= 1.90:
-        decision = "BUY"
-    elif score <= -1.90:
-        decision = "SELL"
-    else:
-        decision = "WAIT"
+    # رأی نهایی سخت‌گیرانه: فقط وقتی چند عامل مستقل هم‌جهت باشند سیگنال صادر می‌شود.
+    confluence = 0
+    if edge_setup:
+        confluence += 1
+    if flow_valid and flow_weight >= MIN_FLOW_WEIGHT_FOR_SIGNAL:
+        if (score > 0 and pressure["buy_pressure"] >= 58) or (score < 0 and pressure["sell_pressure"] >= 58):
+            confluence += 1
+    if ratio >= 1.6:
+        confluence += 1
+    if ichimoku and ichimoku.get("event") in ("cross_up", "cross_down"):
+        confluence += 1
+    if pump or dump or pre_pump or pre_dump:
+        confluence += 1
+    directional_patterns = [
+        p for p in (patterns or [])
+        if p.get("direction") in ("BUY", "SELL")
+    ]
+    if len(directional_patterns) >= 2:
+        confluence += 1
+
+    raw_decision = "WAIT"
+    if score >= SIGNAL_SCORE_THRESHOLD and confluence >= MIN_CONFLUENCE_FACTORS:
+        raw_decision = "BUY"
+    elif score <= -SIGNAL_SCORE_THRESHOLD and confluence >= MIN_CONFLUENCE_FACTORS:
+        raw_decision = "SELL"
+
+    if raw_decision in ("BUY", "SELL"):
+        if not flow_valid or flow_weight < MIN_FLOW_WEIGHT_FOR_SIGNAL:
+            raw_decision = "WAIT"
+            reasons.append("سیگنال به دلیل نمونه معاملات ناکافی لغو شد")
+        elif raw_decision == "BUY" and pressure["buy_pressure"] < 55:
+            raw_decision = "WAIT"
+            reasons.append("فشار خرید برای تأیید سیگنال خرید کافی نبود")
+        elif raw_decision == "SELL" and pressure["sell_pressure"] < 55:
+            raw_decision = "WAIT"
+            reasons.append("فشار فروش برای تأیید سیگنال فروش کافی نبود")
+
+    decision = raw_decision
     label = {"BUY": "🟢 خرید", "SELL": "🔴 فروش", "WAIT": "⚪ صبر"}[decision]
-    confidence_pct = min(95, max(5, 50 + abs(score) * 11))
+    confidence_pct = min(95, max(5, 48 + abs(score) * 12 + confluence * 3))
     pattern_names = [item.get("name", "") for item in (patterns or [])
                      if item.get("name") and item.get("direction") in ("BUY", "SELL")]
     return {
         "direction": decision, "label": label, "score": score,
         "confidence_pct": round(confidence_pct),
-        "reasons": reasons, "patterns": list(dict.fromkeys(pattern_names))[:8],
+        "confluence": confluence,
+        "reasons": reasons, "patterns": list(dict.fromkeys(pattern_names))[:6],
         "edge_setup": edge_setup,
     }
+
+
+def _html_escape(text):
+    return html.escape(str(text), quote=False)
 
 
 def make_combined_message(
@@ -1636,96 +1680,135 @@ def make_combined_message(
     news_items=None,
     decision_info=None
 ):
+    """پیام کارت‌مانند شبیه UI تصویر؛ تمیز، خلاصه و مناسب تلگرام."""
     price = candles[-1]["close"]
     tehran_tz = timezone(timedelta(hours=3, minutes=30))
     report_time = datetime.now(tehran_tz)
-    lines = [
-        f"📅 {report_time.strftime('%Y-%m-%d')}  |  🕒 {report_time.strftime('%H:%M:%S')}",
-        "",
-        f"🪙 {market['name']}/USDT",
-        f"💰 قیمت: {fmt_price(price)}",
-        f"📊 تغییر روزانه: {abs(market['day_change']):.2f}{'-' if market['day_change'] < 0 else '+' if market['day_change'] > 0 else ''}٪",
-        f"📈 نسبت حجم معاملات: {ratio:.2f} برابر" if ratio >= 0.01 else "📈 نسبت حجم معاملات: —"
-    ]
+    name = market["name"]
+    day_chg = market.get("day_change", 0.0)
+    chg_sign = "+" if day_chg > 0 else ("-" if day_chg < 0 else "")
+    chg_icon = "▲" if day_chg > 0 else ("▼" if day_chg < 0 else "●")
+    chg_color = "🟢" if day_chg > 0 else ("🔴" if day_chg < 0 else "⚪")
 
-    # سطوح حمایت و مقاومت فقط از پیوت‌های واقعی محاسبه می‌شوند.
     levels = get_levels(candles, price)
-    if levels["supports"]:
-        lines.extend(["", "🟢 SUPPORT | حمایت"])
-        for i, value in enumerate(levels["supports"], 1):
-            distance_pct = percent_change(price, value)
-            signed_pct = f"{abs(distance_pct):.2f}{'-' if distance_pct < 0 else '+' if distance_pct > 0 else ''}٪"
-            lines.append(f"S{i} ━ {fmt_price(value)} USDT  ({signed_pct})")
+    support = levels["supports"][0] if levels["supports"] else None
+    resistance = levels["resistances"][0] if levels["resistances"] else None
 
-    if levels["resistances"]:
-        lines.extend(["", "🔴 RESISTANCE | مقاومت"])
-        for i, value in enumerate(levels["resistances"], 1):
-            distance_pct = percent_change(price, value)
-            signed_pct = f"{abs(distance_pct):.2f}{'-' if distance_pct < 0 else '+' if distance_pct > 0 else ''}٪"
-            lines.append(f"R{i} ━ {fmt_price(value)} USDT  ({signed_pct})")
+    direction = (decision_info or {}).get("direction", "WAIT")
+    signal_label = {
+        "BUY": "خرید ✅",
+        "SELL": "فروش ✅",
+        "WAIT": "صبر ⏳",
+    }.get(direction, "صبر ⏳")
+    signal_emoji = {"BUY": "🟢", "SELL": "🔴", "WAIT": "⚪"}.get(direction, "⚪")
 
-    # الگوها، ایچیموکو، پامپ/دامپ و هشدارهای پیوت فقط در تصمیم محاسبه می‌شوند؛
-    # هیچ هشدار مستقل یا نام الگویی در پیام هر ارز چاپ نمی‌شود.
+    short_reasons = []
+    edge = (decision_info or {}).get("edge_setup")
+    if edge:
+        short_reasons.append(edge.get("name", "برگشت از سطح"))
+    for p in (decision_info or {}).get("patterns", [])[:2]:
+        if p and p not in short_reasons:
+            short_reasons.append(p)
+    if not short_reasons and (decision_info or {}).get("reasons"):
+        short_reasons = [
+            r.split("؛")[0][:40] for r in decision_info["reasons"][:2]
+        ]
+
+    lines = []
+    lines.append(f"🤖 <b>نبض کریپتو</b> | <b>{_html_escape(name)}/USDT</b>")
+    lines.append(f"<i>{report_time.strftime('%Y-%m-%d  %H:%M')}</i>")
+    lines.append("")
+    lines.append(f"💰 <b>قیمت:</b>  <code>{fmt_price(price)}</code> USDT")
+    lines.append(
+        f"{chg_color} <b>تغییر ۲۴س:</b>  {chg_icon} {chg_sign}{abs(day_chg):.2f}٪"
+    )
+    if ratio >= 0.01:
+        lines.append(f"📊 <b>نسبت حجم:</b>  {ratio:.1f}x")
+    lines.append("")
+
+    if support is not None or resistance is not None:
+        s_txt = fmt_price(support) if support is not None else "—"
+        r_txt = fmt_price(resistance) if resistance is not None else "—"
+        lines.append(f"🛡 <b>حمایت:</b>  <code>{s_txt}</code>")
+        lines.append(f"🏁 <b>مقاومت:</b>  <code>{r_txt}</code>")
+        lines.append("")
+
+    lines.append(f"{signal_emoji} <b>سیگنال معاملاتی: {signal_label}</b>")
+    conf = (decision_info or {}).get("confidence_pct")
+    if conf is not None:
+        lines.append(f"📈 اطمینان الگوریتم: {conf}٪")
+    if short_reasons:
+        for r in short_reasons[:3]:
+            lines.append(f"  ✓ {_html_escape(r)}")
+    lines.append("")
 
     if is_valid_pressure(pressure):
-        # اعداد جریان و خالص از همان مقادیر گرد‌شده ساخته می‌شوند تا
-        # جمع/تفریق ارقام قابل‌مشاهده با خالص نمایش‌داده‌شده یکسان باشد.
-        buy_display = round(pressure["buy"])
-        sell_display = round(pressure["sell"])
-        net_display = buy_display - sell_display
-        lines.extend([
-            "", "⚖️ قدرت خرید و فروش",
-            f"• خرید: {pressure['buy_pressure']:.1f}٪ 🟢",
-            f"• فروش: {pressure['sell_pressure']:.1f}٪ 🔴",
-            "", "📊 نمودار فشار خرید و فروش",
-            pressure_left_right_chart(pressure),
-            "", "💸 جریان معاملات دریافتی از API",
-            f"• ارزش خرید: {buy_display:,.0f} تتر",
-            f"• ارزش فروش: {sell_display:,.0f} تتر",
-            *vertical_buy_sell_chart(
-                pressure, get_arzdigital_usdt_rate_rial()
-            ),
-            f"• خالص خرید/فروش: {abs(net_display):,.0f}{'-' if net_display < 0 else '+' if net_display > 0 else ''} تتر",
-            f"• تعداد معاملات معتبر بررسی‌شده: {pressure['trade_count']}",
-            "(نمونه معاملات برگشتی API؛ لزوماً نماینده کل بازار نیست.)",
-            (
-                "• اطمینان نمونه: پایین؛ اثر محدود در امتیاز تصمیم"
-                if pressure.get("sample_confidence") == "low" else
-                "• اطمینان نمونه: متوسط؛ نیازمند تأیید روند و کندل"
-                if pressure.get("sample_confidence") == "medium" else
-                "• اطمینان نمونه: بالاتر؛ همچنان محدود به داده همین API"
-            ),
-            (
-                "• هشدار کیفیت داده: در نمونه دریافت‌شده فقط یک سمت معامله ثبت شده است؛ صحت طبقه‌بندی سمت معاملات بررسی شود."
-                if pressure.get("one_sided_sample") else None
-            )
-        ])
-    else:
-        lines.extend(["", f"⚖️ قدرت خرید و فروش: داده ناکافی (کمتر از {MIN_VALID_TRADES} معامله معتبر یا پاسخ نامعتبر API)"])
+        bp = float(pressure["buy_pressure"])
+        sp = float(pressure["sell_pressure"])
+        buy_blocks = max(0, min(12, round(bp / 8.33)))
+        sell_blocks = 12 - buy_blocks
+        bar = "🟥" * sell_blocks + "🟩" * buy_blocks
+        lines.append("<b>⚖️ قدرت خرید و فروش</b>")
+        lines.append(f"فروشندگان  {sp:.0f}٪   {bar}   {bp:.0f}٪  خریداران")
+        lines.append("")
 
-    if decision_info:
-        lines.extend([
-            "", "🧭 تصمیم نهایی ربات",
-            decision_info["label"] + f"  | امتیاز: {decision_info['score']:+.2f}",
-            f"📊 برآورد اطمینان الگوریتم: {decision_info.get('confidence_pct', 50)}٪",
-        ])
-        if decision_info.get("patterns"):
-            lines.append("🔎 الگوهای مؤثر: " + "، ".join(decision_info["patterns"]))
-        if decision_info.get("trade_levels"):
-            level_text = format_swing_levels(
-                decision_info["trade_levels"], price, decision_info["direction"]
+        buy_usdt = round(float(pressure["buy"]))
+        sell_usdt = round(float(pressure["sell"]))
+        net_usdt = buy_usdt - sell_usdt
+        rate_rial = get_arzdigital_usdt_rate_rial()
+
+        lines.append("<b>💸 جریان معاملات</b>")
+        lines.append(f"🟢 ورود پول (خرید):  <code>{buy_usdt:,.0f}</code> تتر")
+        lines.append(f"🔴 خروج پول (فروش):  <code>{sell_usdt:,.0f}</code> تتر")
+        net_sign = "+" if net_usdt > 0 else ("-" if net_usdt < 0 else "")
+        lines.append(f"🔵 خالص ورود:  <code>{net_sign}{abs(net_usdt):,.0f}</code> تتر")
+
+        if rate_rial and rate_rial > 0:
+            buy_m = (buy_usdt * rate_rial / 10) / 1_000_000
+            sell_m = (sell_usdt * rate_rial / 10) / 1_000_000
+            net_m = (net_usdt * rate_rial / 10) / 1_000_000
+            lines.append(
+                f"   ≈  ورود {buy_m:,.0f}  |  خروج {sell_m:,.0f}  |  خالص {net_m:+,.0f}  میلیون تومان"
             )
-            if level_text:
-                lines.extend(["", "📐 مدیریت معامله پیشنهادی", level_text])
-        lines.append("دلایل:")
-        lines.extend("• " + reason for reason in decision_info.get("reasons", []))
+        lines.append(
+            f"<i>نمونه {pressure.get('trade_count', 0)} معامله API — لزوماً کل بازار نیست</i>"
+        )
+        lines.append("")
+    else:
+        lines.append(
+            f"⚖️ قدرت خرید/فروش: داده ناکافی (کمتر از {MIN_VALID_TRADES} معامله)"
+        )
+        lines.append("")
+
+    if decision_info and decision_info.get("trade_levels") and direction in ("BUY", "SELL"):
+        level_text = format_swing_levels(
+            decision_info["trade_levels"], price, direction
+        )
+        if level_text:
+            lines.append("<b>📐 مدیریت معامله</b>")
+            for row in level_text.split("\n"):
+                lines.append(row)
+            lines.append("")
+
+    if direction == "BUY":
+        status = "بازار در وضعیت صعودی قرار دارد 🟢"
+    elif direction == "SELL":
+        status = "بازار در وضعیت نزولی قرار دارد 🔴"
+    else:
+        status = "بازار بدون سیگنال قطعی — صبر توصیه می‌شود ⚪"
+    lines.append(f"📌 {status}")
 
     if news_items:
-        lines.extend(["", "📰 اخبار فارسی"])
-        for item in news_items:
-            lines.append("• " + item["title"])
-            if item.get("summary"):
-                lines.append("  " + item["summary"])
+        lines.append("")
+        lines.append("<b>📰 اخبار مرتبط</b>")
+        for item in news_items[:2]:
+            lines.append(f"• {_html_escape(item.get('title', '')[:120])}")
+
+    if signals:
+        lines.append("")
+        lines.append("<b>⚠️ هشدارهای جانبی</b>")
+        for s in signals[:4]:
+            lines.append(f"• {_html_escape(s)}")
 
     return "\n".join(line for line in lines if line is not None)
 
@@ -2345,9 +2428,26 @@ def scan_market(market, state, news_items=None):
         if trade_levels:
             decision["trade_levels"] = trade_levels
 
-    # A coin is sent when it has a current alert, relevant news, or a directional/decision-worthy setup.
-    if not messages and not relevant_news and decision["direction"] == "WAIT":
+    # فقط در این حالات پیام ارسال می‌شود تا اسپم و سیگنال ضعیف کم شود:
+    # ۱) سیگنال جهت‌دار (BUY/SELL)
+    # ۲) هشدار مهم پامپ/دامپ/پیوت/حجم مشکوک
+    # ۳) خبر مرتبط + حداقل یک عامل تکنیکال قابل توجه
+    has_directional = decision["direction"] in ("BUY", "SELL")
+    has_strong_alert = bool(messages)
+    has_useful_news = bool(relevant_news) and (
+        has_directional or ratio >= 1.5 or is_valid_pressure(pressure)
+    )
+    if not (has_directional or has_strong_alert or has_useful_news):
         return
+
+    # جلوگیری از تکرار سیگنال جهت‌دار در بازه کوتاه
+    if has_directional:
+        sig_key = symbol + "_SIGNAL_" + decision["direction"]
+        if now - state.get(sig_key, 0) < MIN_SIGNAL_GAP:
+            if not has_strong_alert:
+                return
+        else:
+            state_updates.append((sig_key, now))
 
     message = make_combined_message(
         market, candles, pressure, ratio, messages,
@@ -2355,7 +2455,6 @@ def scan_market(market, state, news_items=None):
         decision_info=decision
     )
 
-    # موتور یادگیری و سوابق تاریخی فعال می‌مانند؛ نام الگوها و آمارشان در پیام چاپ نمی‌شود.
     if send_telegram(message):
         for key, value in state_updates + news_state_updates:
             state[key] = value
