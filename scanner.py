@@ -749,7 +749,7 @@ def vertical_buy_sell_chart(pressure, rate_rial):
 
     lines = [
         "📊 نمودار عمودی ورود و خروج",
-        f"🟢 خرید: {buy_pct:.1f}٪       🔴 فروش: {sell_pct:.1f}٪",
+        f"🟢 <b>خرید</b>: {buy_pct:.1f}٪       🔴 <b>فروش</b>: {sell_pct:.1f}٪",
         f"{buy_usdt:,.0f} تتر       {sell_usdt:,.0f} تتر",
     ]
     if rate_rial:
@@ -766,7 +766,7 @@ def vertical_buy_sell_chart(pressure, rate_rial):
         sell_cell = "🟥" if sell_height >= row else "  "
         lines.append(f"{buy_cell}       {sell_cell}")
 
-    lines.append("خرید       فروش")
+    lines.append("<b>خرید</b>       <b>فروش</b>")
     return lines
 
 
@@ -1624,7 +1624,7 @@ def calculate_trade_decision(candles, pressure, ratio, patterns, ichimoku, pump,
         decision = "SELL"
     else:
         decision = "WAIT"
-    label = {"BUY": "🟢 خرید", "SELL": "🔴 فروش", "WAIT": "⚪ صبر"}[decision]
+    label = {"BUY": "🟢 <b>خرید</b>", "SELL": "🔴 <b>فروش</b>", "WAIT": "⚪ <b>صبر</b>"}[decision]
     confidence_pct = min(95, max(5, 50 + abs(score) * 11))
     pattern_names = [item.get("name", "") for item in (patterns or [])
                      if item.get("name") and item.get("direction") in ("BUY", "SELL")]
@@ -1737,10 +1737,7 @@ def make_combined_message(
             if item.get("summary"):
                 lines.append("  " + item["summary"])
 
-    message = "\n".join(line for line in lines if line is not None)
-    message = html.escape(message)
-    message = re.sub(r"(خریدار|فروشنده|خرید|فروش|صبر)", r"<b>\1</b>", message)
-    return message
+    return "\n".join(line for line in lines if line is not None)
 
 
 # ==========================================
