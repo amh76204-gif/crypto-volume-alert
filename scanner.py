@@ -695,6 +695,81 @@ def trade_pressure(symbol):
     }
 
 
+_ARZDIGITAL_USDT_CACHE = {"rate_rial": None, "fetched_at": 0.0}
+
+
+def get_arzdigital_usdt_rate_rial():
+    """دریافت نرخ تتر به تومان از ارزدیجیتال و تبدیل آن به ریال؛ کش یک‌دقیقه‌ای."""
+    now = time.time()
+    cached_rate = _ARZDIGITAL_USDT_CACHE.get("rate_rial")
+    if cached_rate and now - _ARZDIGITAL_USDT_CACHE.get("fetched_at", 0) < 60:
+        return cached_rate
+
+    try:
+        response = session.get("https://arzdigital.com/coins/tether/", timeout=10)
+        response.raise_for_status()
+        page_text = html.unescape(re.sub(r"<[^>]+>", " ", response.text))
+        page_text = re.sub(r"\s+", " ", page_text).replace("\u200c", " ")
+
+        match = re.search(
+            r"(?:قیمت|نرخ)\s*تتر\s*[:：]?\s*([0-9۰-۹٠-٩][0-9۰-۹٠-٩,٬،]*)",
+            page_text,
+            flags=re.IGNORECASE,
+        )
+        if not match:
+            raise ValueError("نرخ تتر در صفحه ارزدیجیتال پیدا نشد")
+
+        digits = match.group(1).translate(str.maketrans(
+            "۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789"
+        ))
+        rate_toman = int(re.sub(r"[,٬،]", "", digits))
+        if rate_toman <= 0:
+            raise ValueError("نرخ تتر نامعتبر است")
+
+        rate_rial = rate_toman * 10
+        _ARZDIGITAL_USDT_CACHE.update({"rate_rial": rate_rial, "fetched_at": now})
+        return rate_rial
+    except Exception as exc:
+        logging.warning("دریافت نرخ تتر از ارزدیجیتال ناموفق بود: %s", exc)
+        _ARZDIGITAL_USDT_CACHE["fetched_at"] = now
+        return cached_rate
+
+
+def vertical_buy_sell_chart(pressure, rate_rial):
+    """نمودار دو ستون عمودیِ چسبیده با خط پایه مشترک."""
+    buy_pct = float(pressure["buy_pressure"])
+    sell_pct = float(pressure["sell_pressure"])
+    buy_usdt = round(float(pressure["buy"]))
+    sell_usdt = round(float(pressure["sell"]))
+
+    height = 10
+    bar_width = 3
+    buy_height = max(0, min(height, round(buy_pct / 100 * height)))
+    sell_height = max(0, min(height, round(sell_pct / 100 * height)))
+
+    lines = [
+        "📊 نمودار عمودی ورود و خروج",
+        f"🟢 خرید: {buy_pct:.1f}٪       🔴 فروش: {sell_pct:.1f}٪",
+        f"{buy_usdt:,.0f} تتر       {sell_usdt:,.0f} تتر",
+    ]
+    if rate_rial:
+        lines.append(
+            f"{buy_usdt * rate_rial / 10:,.0f} تومان       "
+            f"{sell_usdt * rate_rial / 10:,.0f} تومان"
+        )
+    else:
+        lines.append("معادل تومانی: نرخ ارزدیجیتال در دسترس نیست")
+
+    lines.append("")
+    # هر دو ستون از خط پایه مشترک در پایین رسم می‌شوند؛ بینشان فاصله نیست.
+    for level in range(height, 0, -1):
+        buy_cell = "🟩" * bar_width if level <= buy_height else "　" * bar_width
+        sell_cell = "🟥" * bar_width if level <= sell_height else "　" * bar_width
+        lines.append(buy_cell + sell_cell)
+
+    lines.append("خرید 🟩       فروش 🟥")
+    return lines
+
 def is_valid_pressure(p):
     if not isinstance(p, dict):
         return False
@@ -1617,9 +1692,8 @@ def make_combined_message(
             "", "💸 جریان معاملات دریافتی از API",
             f"• ارزش خرید: {buy_display:,.0f} تتر",
             f"• ارزش فروش: {sell_display:,.0f} تتر",
-            (
-                "🟩" * max(0, min(20, round(pressure["buy_pressure"] / 5)))
-                + "🟥" * (20 - max(0, min(20, round(pressure["buy_pressure"] / 5))))
+            *vertical_buy_sell_chart(
+                pressure, get_arzdigital_usdt_rate_rial()
             ),
             f"• خالص خرید/فروش: {abs(net_display):,.0f}{'-' if net_display < 0 else '+' if net_display > 0 else ''} تتر",
             f"• تعداد معاملات معتبر بررسی‌شده: {pressure['trade_count']}",
