@@ -121,7 +121,6 @@ def send_telegram(message):
             json={
                 "chat_id": CHAT_ID,
                 "text": message,
-                "parse_mode": "HTML",
                 "disable_web_page_preview": True
             },
             headers={"Content-Type": "application/json; charset=utf-8"},
@@ -743,13 +742,9 @@ def vertical_buy_sell_chart(pressure, rate_rial):
     buy_usdt = round(float(pressure["buy"]))
     sell_usdt = round(float(pressure["sell"]))
 
-    height = 5
-    buy_height = max(0, min(height, round(height * buy_pct / 100)))
-    sell_height = max(0, min(height, round(height * sell_pct / 100)))
-
     lines = [
         "📊 نمودار عمودی ورود و خروج",
-        f"🟢 <b>خرید</b>: {buy_pct:.1f}٪       🔴 <b>فروش</b>: {sell_pct:.1f}٪",
+        f"🟢 خرید: {buy_pct:.1f}٪       🔴 فروش: {sell_pct:.1f}٪",
         f"{buy_usdt:,.0f} تتر       {sell_usdt:,.0f} تتر",
     ]
     if rate_rial:
@@ -761,12 +756,7 @@ def vertical_buy_sell_chart(pressure, rate_rial):
         lines.append("معادل تومانی: نرخ ارزدیجیتال در دسترس نیست")
 
     lines.append("")
-    for row in range(height, 0, -1):
-        buy_cell = "🟩" if buy_height >= row else "  "
-        sell_cell = "🟥" if sell_height >= row else "  "
-        lines.append(f"{buy_cell}       {sell_cell}")
-
-    lines.append("<b>خرید</b>       <b>فروش</b>")
+    lines.append("خرید       فروش")
     return lines
 
 
@@ -1624,7 +1614,7 @@ def calculate_trade_decision(candles, pressure, ratio, patterns, ichimoku, pump,
         decision = "SELL"
     else:
         decision = "WAIT"
-    label = {"BUY": "🟢 <b>خرید</b>", "SELL": "🔴 <b>فروش</b>", "WAIT": "⚪ <b>صبر</b>"}[decision]
+    label = {"BUY": "🟢 خرید", "SELL": "🔴 فروش", "WAIT": "⚪ صبر"}[decision]
     confidence_pct = min(95, max(5, 50 + abs(score) * 11))
     pattern_names = [item.get("name", "") for item in (patterns or [])
                      if item.get("name") and item.get("direction") in ("BUY", "SELL")]
