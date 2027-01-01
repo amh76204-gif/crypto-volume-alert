@@ -736,13 +736,16 @@ def get_arzdigital_usdt_rate_rial():
 
 
 def vertical_buy_sell_chart(pressure, rate_rial):
-    """نمودار ورود و خروج با اعداد بالای ستون‌های هم‌رنگ و عنوان زیر هر ستون."""
+    """نمودار عمودی ورود و خروج با ارتفاع متناسب با درصد هر ستون."""
     buy_pct = float(pressure["buy_pressure"])
     sell_pct = float(pressure["sell_pressure"])
     buy_usdt = round(float(pressure["buy"]))
     sell_usdt = round(float(pressure["sell"]))
 
     height = 5
+    buy_height = max(0, min(height, round(height * buy_pct / 100)))
+    sell_height = max(0, min(height, round(height * sell_pct / 100)))
+
     lines = [
         "📊 نمودار عمودی ورود و خروج",
         f"🟢 خرید: {buy_pct:.1f}٪       🔴 فروش: {sell_pct:.1f}٪",
@@ -757,8 +760,10 @@ def vertical_buy_sell_chart(pressure, rate_rial):
         lines.append("معادل تومانی: نرخ ارزدیجیتال در دسترس نیست")
 
     lines.append("")
-    for _ in range(height):
-        lines.append("🟩       🟥")
+    for row in range(height, 0, -1):
+        buy_cell = "🟩" if buy_height >= row else "  "
+        sell_cell = "🟥" if sell_height >= row else "  "
+        lines.append(f"{buy_cell}       {sell_cell}")
 
     lines.append("خرید       فروش")
     return lines
