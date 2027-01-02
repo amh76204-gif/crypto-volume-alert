@@ -1645,16 +1645,34 @@ def calculate_trade_decision(candles, pressure, ratio, patterns, ichimoku, pump,
         if not flow_valid or flow_weight < MIN_FLOW_WEIGHT_FOR_SIGNAL:
             raw_decision = "WAIT"
             reasons.append("سیگنال به دلیل نمونه معاملات ناکافی لغو شد")
-        elif raw_decision == "BUY" and pressure["buy_pressure"] < 55:
+        elif pressure.get("one_sided_sample"):
+            raw_decision = "WAIT"
+            reasons.append("نمونه یک‌طرفه API — سیگنال جهت‌دار لغو شد تا از ضرر جلوگیری شود")
+        elif raw_decision == "BUY" and pressure["buy_pressure"] < 58:
             raw_decision = "WAIT"
             reasons.append("فشار خرید برای تأیید سیگنال خرید کافی نبود")
-        elif raw_decision == "SELL" and pressure["sell_pressure"] < 55:
+        elif raw_decision == "SELL" and pressure["sell_pressure"] < 58:
             raw_decision = "WAIT"
             reasons.append("فشار فروش برای تأیید سیگنال فروش کافی نبود")
+        buy_pats = [p for p in (patterns or []) if p.get("direction") == "BUY"]
+        sell_pats = [p for p in (patterns or []) if p.get("direction") == "SELL"]
+        if buy_pats and sell_pats:
+            raw_decision = "WAIT"
+            reasons.append("تناقض الگوهای صعودی و نزولی — صبر تا رفع ابهام")
+        elif raw_decision == "BUY" and flow_valid and pressure["net"] < 0 and pressure["sell_pressure"] >= 60:
+            raw_decision = "WAIT"
+            reasons.append("تناقض: سیگنال خرید با خروج پول هم‌خوان نیست")
+        elif raw_decision == "SELL" and flow_valid and pressure["net"] > 0 and pressure["buy_pressure"] >= 60:
+            raw_decision = "WAIT"
+            reasons.append("تناقض: سیگنال فروش با ورود پول هم‌خوان نیست")
 
     decision = raw_decision
     label = {"BUY": "🟢 خرید", "SELL": "🔴 فروش", "WAIT": "⚪ صبر"}[decision]
     confidence_pct = min(95, max(5, 48 + abs(score) * 12 + confluence * 3))
+    if decision == "WAIT" and flow_valid and (
+        pressure.get("one_sided_sample") or pressure.get("sample_confidence") == "low"
+    ):
+        confidence_pct = min(confidence_pct, 55)
     pattern_names = [item.get("name", "") for item in (patterns or [])
                      if item.get("name") and item.get("direction") in ("BUY", "SELL")]
     return {
@@ -1704,15 +1722,23 @@ def make_combined_message(
 
     short_reasons = []
     edge = (decision_info or {}).get("edge_setup")
-    if edge:
-        short_reasons.append(edge.get("name", "برگشت از سطح"))
-    for p in (decision_info or {}).get("patterns", [])[:2]:
-        if p and p not in short_reasons:
-            short_reasons.append(p)
+    dir_now = (decision_info or {}).get("direction", "WAIT")
+    if edge and isinstance(edge, dict):
+        if dir_now == "WAIT" or edge.get("direction") == dir_now:
+            short_reasons.append(edge.get("name", "برگشت از سطح"))
+    if dir_now in ("BUY", "SELL"):
+        for p in (decision_info or {}).get("patterns", []):
+            if isinstance(p, str) and p and p not in short_reasons:
+                short_reasons.append(p)
+            if len(short_reasons) >= 2:
+                break
     if not short_reasons and (decision_info or {}).get("reasons"):
-        short_reasons = [
-            r.split("؛")[0][:40] for r in decision_info["reasons"][:2]
+        preferred = [
+            r for r in decision_info["reasons"]
+            if any(k in r for k in ("تناقض", "لغو", "ناکافی", "یک‌طرفه"))
         ]
+        pool = preferred or decision_info["reasons"]
+        short_reasons = [r.split("؛")[0][:55] for r in pool[:2]]
 
     lines = []
     lines.append(f"🤖 <b>نبض کریپتو</b> | <b>{_html_escape(name)}/USDT</b>")
@@ -1747,29 +1773,37 @@ def make_combined_message(
         sp = float(pressure["sell_pressure"])
         buy_blocks = max(0, min(12, round(bp / 8.33)))
         sell_blocks = 12 - buy_blocks
-        bar = "🟥" * sell_blocks + "🟩" * buy_blocks
-        lines.append("<b>⚖️ قدرت خرید و فروش</b>")
-        lines.append(f"فروشندگان  {sp:.0f}٪   {bar}   {bp:.0f}٪  خریداران")
-        lines.append("")
-
+        bar = "🟩" * buy_blocks + "🟥" * sell_blocks
         buy_usdt = round(float(pressure["buy"]))
         sell_usdt = round(float(pressure["sell"]))
         net_usdt = buy_usdt - sell_usdt
         rate_rial = get_arzdigital_usdt_rate_rial()
 
-        lines.append("<b>💸 جریان معاملات</b>")
-        lines.append(f"🟢 ورود پول (خرید):  <code>{buy_usdt:,.0f}</code> تتر")
-        lines.append(f"🔴 خروج پول (فروش):  <code>{sell_usdt:,.0f}</code> تتر")
-        net_sign = "+" if net_usdt > 0 else ("-" if net_usdt < 0 else "")
-        lines.append(f"🔵 خالص ورود:  <code>{net_sign}{abs(net_usdt):,.0f}</code> تتر")
-
+        lines.append("<b>⚖️ قدرت خرید و فروش</b>")
+        lines.append(f"🟢 خریداران {bp:.0f}٪          🔴 فروشندگان {sp:.0f}٪")
+        lines.append(bar)
         if rate_rial and rate_rial > 0:
-            buy_m = (buy_usdt * rate_rial / 10) / 1_000_000
-            sell_m = (sell_usdt * rate_rial / 10) / 1_000_000
+            lines.append(
+                f"🟢 ورود پول: <code>{buy_usdt:,.0f}</code> تتر  |  "
+                f"<code>{(buy_usdt * rate_rial / 10) / 1_000_000:,.0f}</code> میلیون تومان"
+            )
+            lines.append(
+                f"🔴 خروج پول: <code>{sell_usdt:,.0f}</code> تتر  |  "
+                f"<code>{(sell_usdt * rate_rial / 10) / 1_000_000:,.0f}</code> میلیون تومان"
+            )
+            net_sign = "+" if net_usdt > 0 else ("-" if net_usdt < 0 else "")
             net_m = (net_usdt * rate_rial / 10) / 1_000_000
             lines.append(
-                f"   ≈  ورود {buy_m:,.0f}  |  خروج {sell_m:,.0f}  |  خالص {net_m:+,.0f}  میلیون تومان"
+                f"🔵 خالص: <code>{net_sign}{abs(net_usdt):,.0f}</code> تتر  |  "
+                f"<code>{net_m:+,.0f}</code> میلیون تومان"
             )
+        else:
+            net_sign = "+" if net_usdt > 0 else ("-" if net_usdt < 0 else "")
+            lines.append(f"🟢 ورود پول: <code>{buy_usdt:,.0f}</code> تتر")
+            lines.append(f"🔴 خروج پول: <code>{sell_usdt:,.0f}</code> تتر")
+            lines.append(f"🔵 خالص: <code>{net_sign}{abs(net_usdt):,.0f}</code> تتر")
+        if pressure.get("one_sided_sample"):
+            lines.append("⚠️ نمونه یک‌طرفه API — به فشار خرید/فروش اعتماد کامل نکنید")
         lines.append(
             f"<i>نمونه {pressure.get('trade_count', 0)} معامله API — لزوماً کل بازار نیست</i>"
         )
@@ -1798,17 +1832,46 @@ def make_combined_message(
         status = "بازار بدون سیگنال قطعی — صبر توصیه می‌شود ⚪"
     lines.append(f"📌 {status}")
 
+    if ichimoku_info and isinstance(ichimoku_info, dict) and ichimoku_info.get("event"):
+        event = ichimoku_info.get("event")
+        ichi_map = {
+            "cross_up": "[ایچیموکو] تقاطع / مماس رو به بالا 🟢",
+            "cross_down": "[ایچیموکو] تقاطع / مماس رو به پایین 🔴",
+            "touch": "[ایچیموکو] تماس تنکان و کیجون",
+            "overlap": "[ایچیموکو] هم‌پوشانی تنکان و کیجون",
+        }
+        lines.append("")
+        lines.append("<b>☁️ هشدار ایچیموکو</b>")
+        lines.append(f"  • {_html_escape(ichi_map.get(event, '[ایچیموکو] تغییر وضعیت'))}")
+
     if news_items:
         lines.append("")
-        lines.append("<b>📰 اخبار مرتبط</b>")
+        lines.append("<b>📰 هشدار اخبار مرتبط</b>")
         for item in news_items[:2]:
-            lines.append(f"• {_html_escape(item.get('title', '')[:120])}")
+            lines.append(f"  [خبر] {_html_escape(item.get('title', '')[:120])}")
 
     if signals:
         lines.append("")
-        lines.append("<b>⚠️ هشدارهای جانبی</b>")
-        for s in signals[:4]:
-            lines.append(f"• {_html_escape(s)}")
+        lines.append("<b>⚠️ هشدارها (بر اساس عامل)</b>")
+        for s in signals[:6]:
+            s_text = str(s)
+            if "پامپ" in s_text:
+                tag = "[پامپ]"
+            elif "دامپ" in s_text:
+                tag = "[دامپ]"
+            elif "حمایت" in s_text or "کف" in s_text:
+                tag = "[حمایت/کف]"
+            elif "مقاومت" in s_text or "سقف" in s_text:
+                tag = "[مقاومت/سقف]"
+            elif "حجم" in s_text:
+                tag = "[حجم]"
+            elif "خرید" in s_text:
+                tag = "[خریدار]"
+            elif "فروش" in s_text:
+                tag = "[فروشنده]"
+            else:
+                tag = "[سایر]"
+            lines.append(f"  {tag} {_html_escape(s_text)}")
 
     return "\n".join(line for line in lines if line is not None)
 
@@ -2366,13 +2429,13 @@ def scan_market(market, state, news_items=None):
     # هشدارهای پیش‌نگر جدا از سیگنال خرید/فروش قطعی نگه داشته می‌شوند.
     for event_name, event_data, text_value in (
         ("PRE_PUMP", pre_pump,
-         f"🟡 هشدار زودهنگام احتمال پامپ | اطمینان الگوریتم: {pre_pump.get('confidence', 0)}٪ | نسبت حجم: {ratio:.2f} برابر" if pre_pump else ""),
+         f"🟡 پیش‌هشدار پامپ (قبل از وقوع) | اطمینان: {pre_pump.get('confidence', 0)}٪ | حجم: {ratio:.2f}x | عامل: انباشت خریدار" if pre_pump else ""),
         ("PRE_DUMP", pre_dump,
-         f"🟠 هشدار زودهنگام احتمال دامپ | اطمینان الگوریتم: {pre_dump.get('confidence', 0)}٪ | نسبت حجم: {ratio:.2f} برابر" if pre_dump else ""),
+         f"🟠 پیش‌هشدار دامپ (قبل از وقوع) | اطمینان: {pre_dump.get('confidence', 0)}٪ | حجم: {ratio:.2f}x | عامل: توزیع فروشنده" if pre_dump else ""),
         ("PUMP", pump,
-         f"🚀 پامپ تأییدشده بر اساس حرکت قیمت/حجم | رشد: {pump.get('gain_pct', 0):.2f}٪ | شدت: {pump.get('severity', '')}" if pump else ""),
+         f"🚀 پامپ تأییدشده | رشد: {pump.get('gain_pct', 0):.2f}٪ | شدت: {pump.get('severity', '')} | عامل: حرکت صعودی قیمت+حجم" if pump else ""),
         ("DUMP", dump,
-         f"🧨 دامپ تأییدشده بر اساس حرکت قیمت/حجم | افت: {dump.get('drop_pct', 0):.2f}٪ | شدت: {dump.get('severity', '')}" if dump else ""),
+         f"🧨 دامپ تأییدشده | افت: {dump.get('drop_pct', 0):.2f}٪ | شدت: {dump.get('severity', '')} | عامل: حرکت نزولی قیمت+حجم" if dump else ""),
     ):
         if event_data:
             gap = MIN_PRE_GAP if event_name.startswith("PRE_") else MIN_PUMP_DUMP_GAP
@@ -2451,7 +2514,7 @@ def scan_market(market, state, news_items=None):
 
     message = make_combined_message(
         market, candles, pressure, ratio, messages,
-        ichimoku_info=None, news_items=relevant_news,
+        ichimoku_info=ichimoku, news_items=relevant_news,
         decision_info=decision
     )
 
